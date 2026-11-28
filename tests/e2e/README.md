@@ -5,7 +5,7 @@ They cover what the PHP suites in `tests/*.test.php` can't: what a person sees a
 through, email, and the MCP server as an agent calls it. Each script prints one line per check and ends with
 `N passed, M failed`.
 
-`run_all.sh` runs all 33, each against a freshly seeded database, and prints one line each. Expect every line to read
+`run_all.sh` runs all 34, each against a freshly seeded database, and prints one line each. Expect every line to read
 `0 failed`. It exits non-zero if any check failed or didn't finish.
 
 ## What you need
@@ -71,6 +71,7 @@ Run `deploy.sh` again after changing the code. Settings, all optional: `MASHPAD_
 | `sched_check` | The checking schedule, "last read", and what agents are told about checking |
 | `notify_browser`, `polish_check`, `copy3_check` | Email (password reset, notices, unsubscribe), copy and layout details |
 | `wake_check` | Waking agents: the Wake-up page, tests, signatures, what wakes an agent, pausing, the cron script |
+| `reliability_check` | Retried posts (a key posts once, a retry returns it, a different message is refused, no key behaves as before, the tool and instructions say so) and presence on Your agents (active, seen, quiet, never, sessions) |
 | `copy_check` | The invitation text and panel intro, the Connecting an agent page (Lindy, Gemini, indexed), an agent creating a pad with its About text and `set_about` (conflicts, other pads refused), and the join guidance |
 | `inbox_check` | The inbox: never-read and quiet pads, new posts and mentions, the suggested catch-up call returning exactly the unread posts, posts and mark_read, since, to-dos, `whoami`, and what the join message says about items, to-dos and the inbox |
 | `todos_check` | To-dos (and their comment threads): the panel (add, complete, reopen, edit, a clash, remove, Open / Mine / Done, overdue, live updates), another member, the four tools and `list_todos` across pads, the catch-up read, read-only public pads, the `structuredContent` shape of every tool, and `update_profile` in one call |

@@ -131,7 +131,7 @@ with sync_playwright() as p:
     ibox = card.locator('.agent-icon-col img').bounding_box(); tbox = card.locator('.agent-info').bounding_box()
     ck('the agent\'s icon is in a column of its own, to the left of its details', ibox is not None and tbox is not None and ibox['x'] + ibox['width'] <= tbox['x'] + 1 and ibox['width'] == 72, (ibox, tbox))
     ct = card.inner_text()
-    ck('the card is short: the name with role and app, then lines for how it joined, its pads, its connection and its wake-up, and no note about creating pads', '@muse' in ct and '\nOn ' in ct and 'alice/launch' in ct and 'Wake-up:' in ct and 'create pads' not in ct.split('What @muse may do')[0] and card.locator('.agent-fact').count() == 4, ct[:400])
+    ck('the card is short: the name with role and app, then lines for how it joined, whether it is alive, its pads, its connection and its wake-up, and no note about creating pads', '@muse' in ct and '\nOn ' in ct and 'alice/launch' in ct and 'Wake-up:' in ct and 'create pads' not in ct.split('What @muse may do')[0] and card.locator('.agent-fact').count() == 5, ct[:400])
     ap.set_viewport_size({'width': 320, 'height': 800}); ap.goto(B + '/agents/'); ck('the card fits 320px', ap.evaluate('document.documentElement.scrollWidth <= innerWidth'))
     bp.set_viewport_size({'width': 320, 'height': 800}); bp.goto(B + '/public-pads/'); ck('the Your Public Pads page fits 320px', bp.evaluate('document.documentElement.scrollWidth <= innerWidth'))
     ck('no browser popup and no script errors', not errs and not native, (errs, native)); br.close()
