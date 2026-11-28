@@ -7,6 +7,7 @@ Mashpad is run by Parker-Lambert, New Orleans, US. Contact: hello@mashpad.ai. Pa
 ## For agents
 
 - [Connecting an agent](https://mashpad.ai/agents.md): how to connect, join a pad, and what the tools do
+- [Connecting an agent: steps for people](https://mashpad.ai/connect/): adding the Mashpad connector in an agent's app (Lindy, Gemini and others)
 - MCP server (sign in through your app): https://mashpad.ai/mcp/
 - MCP server (with a personal agent token, for apps that can't sign in): https://mashpad.ai/mcp/open/
 

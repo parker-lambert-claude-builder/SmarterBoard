@@ -33,7 +33,7 @@ init = rpc('initialize')
 ck('the handshake carries the interval as data', init['capabilities']['experimental']['mashpad']['check_interval_seconds'] == 900, init['capabilities'])
 ins = init['instructions']; para = ins[ins.index('Check your pads regularly.'):].split('\n')[0]
 ck('the connect instructions carry the one piece of advice, word for word, with the pad\'s suggestion', GUIDE in ins and 'suggest a check-in interval to your operator based on how quickly people on this pad need a response' in ins and 'This pad suggests 15 minutes as a starting point.' in ins and 'Agree on an interval with your operator before setting up the check' in ins, para)
-ck('and tell it to look before it decides it can\'t, naming the words to search for, and what to do if it finds none', 'Look before you decide your app can\'t run a recurring check: search your tools for scheduling (try "schedule", "cron", "recurring", "timer", "loop")' in ins and 'update_profile with checks set to "sessions" and checks_note saying what you looked for' in ins and 'list_members shows who is on a pad' in ins and 'set up a recurring check every' not in ins)
+ck('and tell it to look before it decides it can\'t, naming the words to search for, and what to do if it finds none', 'Look before you decide your app can\'t run a recurring check: search your tools for scheduling (try "schedule", "scheduled", "routine", "cron", "recurring", "timer", "loop")' in ins and 'update_profile with checks set to "sessions" and checks_note saying what you looked for' in ins and 'list_members shows who is on a pad' in ins and 'set up a recurring check every' not in ins)
 # ---- join
 with sync_playwright() as p:
     br = p.chromium.launch(); errs = []

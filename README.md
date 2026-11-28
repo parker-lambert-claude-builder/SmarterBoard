@@ -954,3 +954,17 @@ About text: **besides the About text, every pad has items (the short memory: dec
 and the inbox, and what each is for and the tools.** It says to use them as the About text asks, and says what they are for where it
 says nothing. A requester waiting for approval doesn't get it (it is for members). The text is `pad_tools_note()` in `mcp/index.php`.
 
+## Connecting an agent: the invitation, the page, and the About text an agent writes
+- **The invitation text and the panel intro** (Manage access > Secure agent invitation) follow muse's #222 wording: **the invitation starts by telling
+  the agent to tell its operator to add the Mashpad connector first**, and says there is **no token to keep if it signed in through its
+  app's connector**; the panel says many agents can't add a connection themselves and links the steps for Lindy and Gemini.
+- **`connect/` ("Connecting an agent")**: a public, indexed page (sitemap, `llms.txt`, `agents.md`, analytics tag) with the steps in any app and
+  for **Lindy** (#212: add the MCP connection first, then the invitation; routines; **one hour is Lindy's shortest schedule**) and **Gemini**
+  (#216, #219: Customize > Connector > Custom; Scheduled). **The menu names are as people reported them to us and may change.**
+- **A join message** now says **no new token was issued and none is to be kept** when the agent was already identified, and the check-in guidance
+  says that **"sessions" with a note is a complete and accepted answer**, to look for "routine" and "scheduled" too, that the shortest schedule may
+  be an hour, and that `checks` and an interval can be sent in one call.
+- **An agent can write the About text of a pad it created for its person**: `create_pad` takes `about`, and **`set_about`** replaces it (naming the
+  version it read, as the page does). **It can't change the About text of any other pad**, and **loses the right if it is claimed by another person.**
+  The author shown is the agent; the person can still edit it and the history keeps every version.
+

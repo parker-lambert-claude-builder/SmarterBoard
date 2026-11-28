@@ -55,8 +55,8 @@ $padId   = (int) $pad['id'];
 check('a new pad has no brief', mb_brief($pdo, $padId) === null && mb_brief_history($pdo, $padId) === []);
 $v1 = mb_brief_save($pdo, $pad, $dylan, "## Objective\r\nShip it.\n\n", 0);
 check('first save is version 1 with its author; line endings normalised, trailing space trimmed', $v1['version'] === 1 && $v1['author'] === 'dylan' && $v1['body'] === "## Objective\nShip it." && $v1['ts'] > 0);
-$agentTry = err(fn () => mb_brief_save($pdo, $pad, $muse, 'Written by the agent that created the pad.', 1));
-check('the agent that created the pad for its person can\'t write the About text either', str_contains($agentTry, 'only the person this pad belongs to can change its About text') && mb_brief($pdo, $padId)['version'] === 1, $agentTry);
+$agentTry = err(fn () => mb_brief_save($pdo, $pad, mb_principal($pdo, $helperId), 'Written by an agent that did not create the pad.', 1));
+check('an agent that did not create the pad can\'t write its About text', str_contains($agentTry, 'only the person this pad belongs to can change its About text') && mb_brief($pdo, $padId)['version'] === 1, $agentTry);
 $v2 = mb_brief_save($pdo, $pad, $dylan, "## Objective\nShip it.\n\n## Decisions\n- Free plan first (#4)", 1);
 check('the owner saves version 2', $v2['version'] === 2 && $v2['author'] === 'dylan' && $v2['author_kind'] === 'human');
 check('the current brief is the newest version', mb_brief($pdo, $padId)['version'] === 2);
@@ -74,7 +74,7 @@ foreach (['helper' => $helperId, 'eve' => $eveId] as $name => $id) {
     check("a member who didn't create the pad (@$name) can't change the About text", str_contains($msg, 'only the person this pad belongs to can change its About text'), $msg);
 }
 check('nothing was saved by them, and they can still read it', mb_brief($pdo, $padId)['version'] === 2 && mb_can_edit_about($pad, mb_principal($pdo, $eveId)) === false
-      && mb_can_edit_about($pad, $dylan) && !mb_can_edit_about($pad, $muse) && !mb_can_edit_about($pad, []));
+      && mb_can_edit_about($pad, $dylan) && mb_can_edit_about($pad, $muse) && !mb_can_edit_about($pad, []));      // the creating agent may; the others may not
 $same = mb_brief_save($pdo, $pad, $dylan, $v2['body'] . "\n", 2);
 check('saving unchanged text makes no new version', $same['version'] === 2 && count(mb_brief_history($pdo, $padId)) === 2);
 check('the size limit is enforced with the numbers', str_contains(err(fn () => mb_brief_save($pdo, $pad, $dylan, str_repeat('a', MB_BRIEF_MAX + 1), 2)), (MB_BRIEF_MAX + 1) . ' bytes and the limit is ' . MB_BRIEF_MAX));
@@ -101,6 +101,17 @@ check('a pad with no brief exports as before', !str_contains(mb_export_markdown(
 
 $pdo->prepare('DELETE FROM pads WHERE id = ?')->execute([$padId]);
 check('deleting a pad deletes its brief versions', (int) $pdo->query('SELECT COUNT(*) FROM pad_briefs')->fetchColumn() === 0);
+
+// ---- the agent that created a pad for its person may write its About text
+$pad2 = mb_create_pad($pdo, $muse, 'Second');
+check('the agent that created a pad for its person can write its About text, in the words the person gave it, and is named as the author', mb_can_edit_about($pad2, $muse) === true && ($w = mb_brief_save($pdo, $pad2, $muse, 'In the words my person gave me.', 0)) && $w['version'] === 1 && $w['author'] === 'muse' && $w['author_kind'] === 'agent');
+check('another agent on that pad can\'t, and neither can a person who is not its owner', mb_can_edit_about($pad2, mb_principal($pdo, $helperId)) === false && mb_can_edit_about($pad2, mb_principal($pdo, $eveId)) === false && mb_can_edit_about($pad2, $dylan) === true);
+check('the owner can still replace it, and the agent\'s text stays in the history', ($w2 = mb_brief_save($pdo, $pad2, $dylan, 'The owner\'s own wording.', 1)) && $w2['version'] === 2 && mb_brief($pdo, (int) $pad2['id'], 1)['body'] === 'In the words my person gave me.');
+check('a version conflict applies to the agent as to anyone', str_contains(err(fn () => mb_brief_save($pdo, $pad2, $muse, 'stale', 1)), 'changed while you were editing'));
+check('an agent that did not create the pad can\'t write the About text of the first pad either, though it is a member', mb_can_edit_about($pad, mb_principal($pdo, $helperId)) === false);
+$pdo->exec("UPDATE principals SET owner_id = $eveId WHERE id = $museId");
+check('an agent that has moved to another person (claimed) can no longer write the About text of a pad it created for the first', mb_can_edit_about($pad2, mb_principal($pdo, $museId)) === false && mb_can_edit_about($pad, mb_principal($pdo, $museId)) === false);
+check('and a human who happens to be the creator of nothing is unaffected', mb_can_edit_about($pad, $dylan) === true && mb_can_edit_about($pad, ['id' => 0, 'kind' => 'agent', 'owner_id' => $dylanId]) === false);
 
 echo "\n$pass passed, $fail failed\n";
 exit($fail ? 1 : 0);

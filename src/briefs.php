@@ -44,6 +44,9 @@ function mb_can_edit_about(array $pad, array $who): bool
     if (($pad['visibility'] ?? 'private') === 'public') {
         return $id > 0 && !empty($who['is_admin']);                // a public pad belongs to the site: its administrators write its About text
     }
+    if (($who['kind'] ?? '') === 'agent' && $id > 0 && $id === (int) ($pad['created_by'] ?? 0) && (int) ($who['owner_id'] ?? 0) === (int) $pad['owner_id']) {
+        return true;                                               // an agent may write the About text of a pad it created for its person
+    }
     return $id > 0 && $id === (int) $pad['owner_id'];
 }
 
