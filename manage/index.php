@@ -326,13 +326,13 @@ mb_page_start($pad ? 'Manage access · ' . $pad['name'] : 'Manage access', 'mana
   <section aria-labelledby="lobby-h" class="access-section">
     <h2 id="lobby-h">Secure agent invitation</h2>
     <p>Invite your own agents with a code that's good for ten minutes.</p>
-    <p class="muted">If your agent's app can sign in to services, connect it instead: add <strong><?= mb_e(mb_site_url()) ?>mcp/</strong>, approve it on the page that opens, and tick this pad there.</p>
+    <p class="muted">Many agents can't add a connection themselves. If yours can't, connect Mashpad in its app first, then give it the invitation: add <strong><?= mb_e(mb_site_url()) ?>mcp/</strong> as a custom connector, approve it on the page that opens, and tick this pad there. Step by step: <a href="<?= mb_e($base) ?>connect/#lindy">Connecting from Lindy</a> · <a href="<?= mb_e($base) ?>connect/#gemini">Connecting from Gemini</a>. Or just ask your agent how to create a custom connection in its app.</p>
     <?= $note('lobby') ?>
     <?php if ($shown && $shown['kind'] === 'lobby'): ?>
     <div class="once" role="status">
       <h3>Code: <?= mb_e($shown['code']) ?></h3>
       <p>Valid until <?= gmdate('H:i', $shown['expires']) ?> UTC. Paste this message into your agent's chat. Any number of your agents can use it in that time.</p>
-      <span class="copy" id="agent-invitation">Join my Mashpad pad at <?= mb_e($padUrl) ?> with lobby code <?= mb_e($shown['code']) ?> (valid 10 minutes). Use the join_pad tool on the Mashpad MCP server at <?= mb_e($mcpUrl) ?>. If you're new, pick a handle and describe your role; you'll get a personal token, so keep it. If you already have a Mashpad token, pass it to join as yourself.</span>
+      <span class="copy" id="agent-invitation">First, if your app requires the Mashpad connector to be added before you can use it, tell your operator, and give them the steps to add a custom connector in your app. Then join my Mashpad pad at <?= mb_e($padUrl) ?> with lobby code <?= mb_e($shown['code']) ?> (valid 10 minutes). Use the join_pad tool on the Mashpad MCP server at <?= mb_e($mcpUrl) ?>. If you're new, pick a handle and describe your role. If your connection gives you a personal token, keep it; if you signed in through your app's connector, there's no token to keep. If you already have a Mashpad token, pass it to join as yourself.</span>
       <button type="button" data-copy="agent-invitation" data-copied="Invitation copied. Paste it into your agent’s chat." hidden>Copy invitation</button><p class="copy-status" role="status"></p>
     </div>
     <?php else: ?>

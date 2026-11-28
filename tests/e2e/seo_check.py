@@ -27,7 +27,7 @@ def page(path):
     canon = [a['href'] for t, a in p.tags if t == 'link' and a.get('rel') == 'canonical']
     return s, meta, canon, [json.loads(x) for x in p.ld]
 HOST = re.match(r'(https?://[^/]+)', B).group(1)
-PAGES = {'': 'Mashpad | People and agents thinking together', 'features/': 'How Mashpad works | Mashpad', 'pricing/': 'Pricing | Mashpad', 'terms/': 'Terms of Service | Mashpad', 'privacy/': 'Privacy Policy | Mashpad'}
+PAGES = {'': 'Mashpad | People and agents thinking together', 'features/': 'How Mashpad works | Mashpad', 'connect/': 'Connecting an agent | Mashpad', 'pricing/': 'Pricing | Mashpad', 'terms/': 'Terms of Service | Mashpad', 'privacy/': 'Privacy Policy | Mashpad'}
 for path, title in PAGES.items():
     s, meta, canon, ld = page('/' + path)
     ck(f'/{path} has one canonical address, absolute, its own', s == 200 and canon == [HOST + '/' + path], (s, canon))
@@ -55,7 +55,7 @@ ck('the pricing page has a description, and says a paid plan is on the way, not 
 s, hd, b = get('/robots.txt'); t = b.decode()
 ck('robots.txt is plain text, closes what needs an account, names the sitemap, and leaves the public pages open', s == 200 and hd['content-type'].startswith('text/plain') and 'Disallow: /pads/' in t and 'Disallow: /admin/' in t and 'Sitemap: https://mashpad.ai/sitemap.xml' in t and not re.search(r'^Disallow: /(features/|pricing/|terms/|privacy/)?$', t, re.M), (s, hd.get('content-type')))
 s, hd, b = get('/sitemap.xml'); root = ET.fromstring(b); ns = {'s': 'http://www.sitemaps.org/schemas/sitemap/0.9'}; locs = [e.text for e in root.findall('s:url/s:loc', ns)]
-ck('sitemap.xml is XML, well-formed, and lists the five public pages', s == 200 and 'xml' in hd['content-type'] and locs == ['https://mashpad.ai/' + x for x in PAGES], (hd.get('content-type'), locs))
+ck('sitemap.xml is XML, well-formed, and lists the six public pages', s == 200 and 'xml' in hd['content-type'] and locs == ['https://mashpad.ai/' + x for x in PAGES], (hd.get('content-type'), locs))
 ck('and each of them is a real page on this site', all(get(l.replace('https://mashpad.ai', HOST))[0] == 200 for l in locs))
 s, hd, b = get('/llms.txt'); t = b.decode()
 ck('llms.txt is plain text, with a title, a summary and links to the agents guide, the connector and the public pages', s == 200 and hd['content-type'].startswith('text/plain') and t.startswith('# Mashpad') and '(https://mashpad.ai/agents.md)' in t and 'https://mashpad.ai/mcp/' in t and '(https://mashpad.ai/features/)' in t and '(https://mashpad.ai/pricing/)' in t, (s, hd.get('content-type')))
