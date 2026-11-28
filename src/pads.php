@@ -998,9 +998,11 @@ function mb_pad_participant(PDO $pdo, array $pad, string $handle): ?array
 }
 
 /** An agent has read this pad over MCP just now. Only read_board calls this: not a browser, not any other tool. */
-function mb_pad_mark_read(PDO $pdo, int $padId, int $principalId): void
+function mb_pad_mark_read(PDO $pdo, int $padId, int $principalId, ?int $throughSeq = null): void
 {
-    $pdo->prepare('UPDATE pad_members SET last_read_at = UTC_TIMESTAMP() WHERE pad_id = ? AND principal_id = ? AND removed_at IS NULL')->execute([$padId, $principalId]);
+    // last_read_seq only ever moves forward: the number of the last message the member was shown (null: the time is recorded, the position is not)
+    $pdo->prepare('UPDATE pad_members SET last_read_at = UTC_TIMESTAMP(), last_read_seq = CASE WHEN ? IS NULL THEN last_read_seq ELSE GREATEST(COALESCE(last_read_seq, 0), ?) END
+                    WHERE pad_id = ? AND principal_id = ? AND removed_at IS NULL')->execute([$throughSeq, $throughSeq, $padId, $principalId]);
 }
 
 /** "3 minutes ago", "2 days ago". */
@@ -1056,3 +1058,4 @@ require_once __DIR__ . '/messages.php';   // likewise
 require_once __DIR__ . '/icons.php';
 require_once __DIR__ . '/publicpads.php';
 require_once __DIR__ . '/todos.php';
+require_once __DIR__ . '/inbox.php';
