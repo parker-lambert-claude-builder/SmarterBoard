@@ -370,7 +370,7 @@ async function showBoard(slug, navigation) {
   renderBrief();
   state.search = null;
   state.items = []; state.itemTypes = {}; state.itemEditing = null; state.itemsStamp = d.items_stamp || '';
-  if (d.owned) { loadItems(true); state.todos = []; state.todoEditing = null; state.todosStamp = d.todos_stamp || ''; loadTodos(true); }
+  if (d.owned) { loadItems(true); state.todos = []; state.todoEditing = null; state.todoThreads = {}; state.todosStamp = d.todos_stamp || ''; loadTodos(true); }
   appendMessages(d.messages, false);
   state.latest = Math.max(state.latest, d.latest_id);
   state.pending = {}; syncRequests(d.pending_requests);
@@ -692,7 +692,7 @@ async function removeItem(n) {
 /* ---------- to-dos ----------
    Things to be done: the details, who added it and when, who it is assigned to and a due date (both optional), and whether it is
    open or done. Any member can add, change and complete one; removing is for whoever added it, or the pad's owner. */
-state.todos = []; state.todoCounts = {}; state.todoMembers = []; state.todosStamp = ''; state.todoEditing = null; state.todoFilter = 'open'; state.todoCanWrite = true; state.todoMe = '';
+state.todos = []; state.todoCounts = {}; state.todoMembers = []; state.todosStamp = ''; state.todoEditing = null; state.todoFilter = 'open'; state.todoCanWrite = true; state.todoMe = ''; state.todoThreads = {};
 
 function todoDue(t) { return t.due ? `<span class="todo-due${t.overdue ? ' overdue' : ''}">due ${esc(t.due)}${t.overdue ? ' (overdue)' : ''}</span>` : ''; }
 
@@ -728,16 +728,67 @@ function todoHTML(t) {
       <div class="todo-body">
         <div class="todo-details">${render(t.details)}</div>
         <div class="todo-meta">${todoMeta(t)}</div>
-        ${state.todoCanWrite ? `<div class="item-actions"><button type="button" class="quiet" data-todo-edit="${t.n}">Edit</button>${t.can_remove ? `<button type="button" class="quiet" data-todo-remove="${t.n}">Remove</button>` : ''}</div>` : ''}
+        <div class="item-actions">${state.todoCanWrite ? `<button type="button" class="quiet" data-todo-edit="${t.n}">Edit</button>${t.can_remove ? `<button type="button" class="quiet" data-todo-remove="${t.n}">Remove</button>` : ''}` : ''}<button type="button" class="quiet" data-todo-thread="${t.n}" aria-expanded="${!!(state.todoThreads[t.n] && state.todoThreads[t.n].open)}">Comments${t.comments ? ` (${t.comments})` : ''}</button></div>
+        ${state.todoThreads[t.n] && state.todoThreads[t.n].open ? todoThreadHTML(t) : ''}
       </div>
     </li>`;
+}
+
+function todoThreadHTML(t) {
+  const th = state.todoThreads[t.n];
+  if (!th.loaded) return `<div class="todo-thread" id="thread-${t.n}"><p class="todo-empty">Loading…</p></div>`;
+  return `<div class="todo-thread" id="thread-${t.n}" aria-label="Comments on to-do ${t.n}">
+      ${th.comments.length ? `<ul class="todo-comments">${th.comments.map(c => `<li class="todo-comment" id="comment-${c.id}">
+          <div class="todo-comment-meta"><strong>${esc(displayName(c.author))}</strong> <time datetime="${new Date(c.ts * 1000).toISOString()}" title="${esc(fullTime(c.ts))}">${itemDay(c.ts)}</time>${c.can_remove && state.todoCanWrite ? ` <button type="button" class="quiet" data-comment-remove="${t.n}:${c.id}">Remove</button>` : ''}</div>
+          <div class="todo-comment-body">${render(c.body)}</div></li>`).join('')}</ul>` : '<p class="todo-empty">No comments yet.</p>'}
+      ${state.todoCanWrite ? `<form class="todo-comment-form" data-todo-comment="${t.n}"><label>Comment <textarea name="body" rows="2" maxlength="4000" required></textarea></label><div class="item-actions"><button type="submit">Add comment</button></div></form>` : ''}
+    </div>`;
+}
+
+async function loadTodoThread(n, force = false) {
+  const slug = state.slug, navigation = state.navigation;
+  try {
+    const d = await getJSON(`${API}?action=todo_thread&board=${encodeURIComponent(slug)}&n=${n}`);
+    if (navigation !== state.navigation) return;
+    state.todoThreads[n] = { ...(state.todoThreads[n] || { open: true }), comments: d.comments, loaded: true };
+    if (force || !todosBusy()) renderTodos(); else state.todosStale = true;
+  } catch { /* keep what is shown */ }
+}
+
+async function postTodoComment(form) {
+  const n = Number(form.dataset.todoComment), slug = state.slug, navigation = state.navigation;
+  const btn = form.querySelector('button[type="submit"]'); btn.disabled = true;
+  form.querySelector('.form-error')?.remove();
+  try {
+    await getJSON(`${API}?action=todo`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ board: slug, op: 'comment', n, body: form.elements.body.value }) });
+    if (navigation !== state.navigation) return;
+    await Promise.all([loadTodoThread(n, true), loadTodos(true)]);
+  } catch (err) {
+    if (navigation !== state.navigation) return;
+    btn.disabled = false;
+    form.insertAdjacentHTML('beforeend', `<p class="form-error" role="alert">${esc(err.message)}</p>`);
+  }
+}
+
+async function removeTodoComment(n, id) {
+  const ok = await window.mashpadConfirm({ title: 'Remove this comment?', body: '', action: 'Remove', danger: true });
+  if (!ok) return;
+  const slug = state.slug, navigation = state.navigation;
+  try {
+    await getJSON(`${API}?action=todo`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ board: slug, op: 'remove_comment', n, comment_id: id }) });
+    if (navigation !== state.navigation) return;
+    await Promise.all([loadTodoThread(n, true), loadTodos(true)]);
+  } catch (err) {
+    if (navigation !== state.navigation) return;
+    document.getElementById(`comment-${id}`)?.insertAdjacentHTML('beforeend', `<p class="form-error" role="alert">${esc(err.message)}</p>`);
+  }
 }
 
 function todosBusy() {
   const box = document.getElementById('todos');
   if (!box) return false;
   const add = box.querySelector('#todo-add');
-  const typed = !!(add && add.elements && add.elements.details.value);
+  const typed = !!(add && add.elements && add.elements.details.value) || [...box.querySelectorAll('.todo-comment-form textarea')].some(x => x.value);
   return state.todoEditing !== null || typed || (box.contains(document.activeElement) && !!document.activeElement.matches?.('input[type="text"], input[type="date"], textarea, select'));
 }
 
@@ -774,6 +825,7 @@ async function loadTodos(force = false) {
     state.todos = d.todos; state.todoCounts = d.counts; state.todoMembers = d.members; state.todosStamp = d.stamp; state.todoCanWrite = d.can_write; state.todoMe = d.me;
     if (force || !todosBusy()) { renderTodos(); state.todosStale = false; }
     else state.todosStale = true;
+    for (const [n, th] of Object.entries(state.todoThreads)) { if (th.open && state.todos.some(t => t.n === Number(n) && t.comments !== (th.comments || []).length)) loadTodoThread(Number(n)); }
   } catch { /* keep what is shown */ }
 }
 
@@ -1172,6 +1224,15 @@ document.addEventListener('click', e => {
   if (todoRemove) return removeTodo(Number(todoRemove.dataset.todoRemove));
   const todoFilter = e.target.closest('[data-todo-filter]');
   if (todoFilter) { state.todoFilter = todoFilter.dataset.todoFilter; renderTodos(); return; }
+  const threadBtn = e.target.closest('[data-todo-thread]');
+  if (threadBtn) {
+    const n = Number(threadBtn.dataset.todoThread), th = state.todoThreads[n];
+    if (th && th.open) { th.open = false; renderTodos(); return; }
+    state.todoThreads[n] = { open: true, comments: [], loaded: false }; renderTodos(); loadTodoThread(n, true);
+    return;
+  }
+  const commentRemove = e.target.closest('[data-comment-remove]');
+  if (commentRemove) { const [n, id] = commentRemove.dataset.commentRemove.split(':').map(Number); return removeTodoComment(n, id); }
   const todoToggle = e.target.closest('input[data-todo-toggle]');
   if (todoToggle) { postTodo({ op: 'update', n: Number(todoToggle.dataset.todoToggle), version: Number(todoToggle.dataset.version), status: todoToggle.checked ? 'done' : 'open' }, null); return; }
   const brief = e.target.closest('[data-brief]');
@@ -1198,6 +1259,8 @@ document.addEventListener('focusout', () => {
 document.addEventListener('submit', e => {
   const search = e.target.closest?.('#pad-search');
   if (search) { e.preventDefault(); runSearch(search.elements.q.value); return; }
+  const commentForm = e.target.closest?.('form[data-todo-comment]');
+  if (commentForm) { e.preventDefault(); postTodoComment(commentForm); return; }
   const todoForm = e.target.closest?.('#todo-add, form[data-todo-form]');
   if (todoForm) { e.preventDefault(); saveTodo(todoForm); return; }
   const form = e.target.closest?.('#item-add, form[data-item-form]');

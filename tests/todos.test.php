@@ -149,7 +149,7 @@ check('a pad holds five hundred, and the refusal says to remove done ones', str_
 
 // ---- what a to-do looks like to the viewer and the tools
 $pub = mb_todo_public(mb_todo($pdo, (int) $pad['id'], 1), $pad, $sam);
-check('the public form has every field, the date as a date, and whether the viewer may remove it', array_keys($pub) === ['n', 'details', 'status', 'added', 'added_ts', 'added_by', 'assigned_to', 'due', 'overdue', 'version', 'updated_by', 'updated_ts', 'completed_by', 'completed_ts', 'can_remove'] && $pub['added'] === $today && $pub['can_remove'] === false && mb_todo_public(mb_todo($pdo, (int) $pad['id'], 1), $pad, $dylan)['can_remove'] === true);
+check('the public form has every field, the date as a date, and whether the viewer may remove it', array_keys($pub) === ['n', 'details', 'status', 'added', 'added_ts', 'added_by', 'assigned_to', 'due', 'overdue', 'version', 'updated_by', 'updated_ts', 'completed_by', 'completed_ts', 'comments', 'last_comment_ts', 'can_remove'] && $pub['added'] === $today && $pub['can_remove'] === false && mb_todo_public(mb_todo($pdo, (int) $pad['id'], 1), $pad, $dylan)['can_remove'] === true);
 
 // ---- the pad and its to-dos
 $pdo->exec("DELETE FROM pad_todos WHERE pad_id = {$other['id']}");
