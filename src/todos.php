@@ -14,6 +14,9 @@ require_once __DIR__ . '/pads.php';
 const MB_TODO_DETAILS_MAX = 4000;     // characters
 const MB_TODOS_PER_PAD    = 500;      // open and done together
 const MB_TODO_WRITES      = 60;       // changes per person per hour
+const MB_COMMENT_MAX      = 4000;     // characters in one comment on a to-do
+const MB_COMMENTS_PER_TODO = 300;
+const MB_COMMENT_WRITES   = 120;      // comments per person per hour
 
 class MbTodoConflict extends MbAccountError
 {
@@ -80,7 +83,9 @@ function mb_todo_assignee(PDO $pdo, array $pad, $handle): ?int
     return (int) $id;
 }
 
-const MB_TODO_SELECT = "SELECT t.n, t.details, t.status, t.due_on, t.version, t.created_by, t.assigned_to AS assignee_id, t.pad_id,
+const MB_TODO_SELECT = "SELECT t.id AS todo_id, t.n, t.details, t.status, t.due_on, t.version, t.created_by, t.assigned_to AS assignee_id, t.pad_id,
+       (SELECT COUNT(*) FROM todo_comments tc WHERE tc.todo_id = t.id) AS comment_count,
+       (SELECT UNIX_TIMESTAMP(MAX(tc2.created_at)) FROM todo_comments tc2 WHERE tc2.todo_id = t.id) AS last_comment_ts,
        UNIX_TIMESTAMP(t.created_at) AS created_ts, UNIX_TIMESTAMP(t.updated_at) AS updated_ts, UNIX_TIMESTAMP(t.completed_at) AS completed_ts,
        c.handle AS added_by, a.handle AS assigned_to, u.handle AS updated_by, k.handle AS completed_by
   FROM pad_todos t JOIN principals c ON c.id = t.created_by JOIN principals u ON u.id = t.updated_by
@@ -89,6 +94,7 @@ const MB_TODO_SELECT = "SELECT t.n, t.details, t.status, t.due_on, t.version, t.
 function mb_todo_row(array $r): array
 {
     $r['version']  = (int) $r['version'];
+    $r['comment_count'] = (int) ($r['comment_count'] ?? 0);
     $r['n']        = (int) $r['n'];
     $r['created_by'] = (int) $r['created_by'];
     $r['overdue']  = $r['status'] === 'open' && $r['due_on'] !== null && $r['due_on'] < gmdate('Y-m-d');
@@ -123,7 +129,8 @@ function mb_todo(PDO $pdo, int $padId, int $n): ?array
 /** Every open to-do assigned to a person or agent, across the pads they are on, soonest due first. With the pad each is on. */
 function mb_todos_assigned(PDO $pdo, int $principalId, string $status = 'open', int $limit = 200): array
 {
-    $sql = "SELECT t.n, t.details, t.status, t.due_on, t.version, t.created_by, t.assigned_to AS assignee_id, t.pad_id,
+    $sql = "SELECT t.id AS todo_id, t.n, t.details, t.status, t.due_on, t.version, t.created_by, t.assigned_to AS assignee_id, t.pad_id,
+                   (SELECT COUNT(*) FROM todo_comments tc WHERE tc.todo_id = t.id) AS comment_count, (SELECT UNIX_TIMESTAMP(MAX(tc2.created_at)) FROM todo_comments tc2 WHERE tc2.todo_id = t.id) AS last_comment_ts,
                    UNIX_TIMESTAMP(t.created_at) AS created_ts, UNIX_TIMESTAMP(t.updated_at) AS updated_ts, UNIX_TIMESTAMP(t.completed_at) AS completed_ts,
                    c.handle AS added_by, a.handle AS assigned_to, u.handle AS updated_by, k.handle AS completed_by,
                    d.slug AS pad_slug, d.name AS pad_name, o.handle AS pad_owner
@@ -145,7 +152,10 @@ function mb_todos_counts(PDO $pdo, int $padId): array
                           FROM pad_todos WHERE pad_id = ?");
     $q->execute([$padId]);
     $r = $q->fetch();
-    return ['open' => (int) $r['open_n'], 'done' => (int) $r['done_n'], 'overdue' => (int) $r['overdue_n'], 'stamp' => $r['stamp'] . ':' . $r['total'] . ':' . $r['open_n']];
+    $cm = $pdo->prepare('SELECT COUNT(*), COALESCE(MAX(id), 0) FROM todo_comments WHERE pad_id = ?');
+    $cm->execute([$padId]);
+    [$ccount, $cmax] = $cm->fetch(PDO::FETCH_NUM);
+    return ['open' => (int) $r['open_n'], 'done' => (int) $r['done_n'], 'overdue' => (int) $r['overdue_n'], 'stamp' => $r['stamp'] . ':' . $r['total'] . ':' . $r['open_n'] . ':' . $ccount . ':' . $cmax];
 }
 
 /** Only members change a pad's to-dos, and a read-only public pad only lets administrators. The callers check this too. */
@@ -330,7 +340,8 @@ function mb_todo_public(array $t, ?array $pad = null, ?array $who = null): array
 {
     $out = ['n' => $t['n'], 'details' => $t['details'], 'status' => $t['status'], 'added' => gmdate('Y-m-d', (int) $t['created_ts']), 'added_ts' => (int) $t['created_ts'], 'added_by' => $t['added_by'],
             'assigned_to' => $t['assigned_to'], 'due' => $t['due_on'], 'overdue' => $t['overdue'], 'version' => $t['version'], 'updated_by' => $t['updated_by'], 'updated_ts' => (int) $t['updated_ts'],
-            'completed_by' => $t['completed_by'], 'completed_ts' => $t['completed_ts'] !== null ? (int) $t['completed_ts'] : null];
+            'completed_by' => $t['completed_by'], 'completed_ts' => $t['completed_ts'] !== null ? (int) $t['completed_ts'] : null,
+            'comments' => (int) ($t['comment_count'] ?? 0), 'last_comment_ts' => isset($t['last_comment_ts']) && $t['last_comment_ts'] !== null ? (int) $t['last_comment_ts'] : null];
     if (isset($t['pad'])) {
         $out['pad'] = $t['pad'];
     }
@@ -339,4 +350,81 @@ function mb_todo_public(array $t, ?array $pad = null, ?array $who = null): array
         $out['can_remove'] = $id === (int) $t['created_by'] || $id === (int) $pad['owner_id'] || (($pad['visibility'] ?? 'private') === 'public' && !empty($who['is_admin']));
     }
     return $out;
+}
+
+// ---------------------------------------------------------------- the thread on a to-do
+
+function mb_comment_throttle(PDO $pdo, int $actorId): void
+{
+    $q = $pdo->prepare("SELECT COUNT(*) AS c, MIN(at) AS first FROM audit_log WHERE actor_id = ? AND action = 'tcomment.add' AND at > UTC_TIMESTAMP() - INTERVAL 1 HOUR");
+    $q->execute([$actorId]);
+    $r = $q->fetch();
+    if ((int) $r['c'] >= MB_COMMENT_WRITES) {
+        $wait = max(60, strtotime($r['first'] . ' UTC') + 3600 - time());
+        throw new MbAccountError('Too many comments: ' . MB_COMMENT_WRITES . ' an hour is the limit. Try again in ' . (int) ceil($wait / 60) . ' minutes.');
+    }
+}
+
+/** The comments on a to-do, oldest first, after $afterId. Each: id, author, kind, body, ts. */
+function mb_todo_comments(PDO $pdo, int $todoId, int $afterId = 0, int $limit = 300): array
+{
+    $q = $pdo->prepare('SELECT c.id, c.body, UNIX_TIMESTAMP(c.created_at) AS ts, a.handle AS author, a.kind AS author_kind, c.author_id
+                          FROM todo_comments c JOIN principals a ON a.id = c.author_id WHERE c.todo_id = ? AND c.id > ? ORDER BY c.id LIMIT ' . max(1, min(500, $limit)));
+    $q->execute([$todoId, $afterId]);
+    return array_map(fn ($r) => ['id' => (int) $r['id'], 'author' => $r['author'], 'kind' => $r['author_kind'], 'body' => $r['body'], 'ts' => (int) $r['ts'], 'author_id' => (int) $r['author_id']], $q->fetchAll());
+}
+
+/** Add a comment to to-do $n. A member; on a read-only public pad only an administrator. It is not a post: it never appears in the pad's feed. */
+function mb_todo_comment_add(PDO $pdo, array $pad, array $who, int $n, string $body): array
+{
+    mb_todos_require_write($pdo, $pad, $who);
+    $t = mb_todo($pdo, (int) $pad['id'], $n);
+    if (!$t) {
+        $hi = mb_todo_highest($pdo, (int) $pad['id']);
+        throw new MbTodoConflict(null, 0, $n < 1 || $n > $hi, $hi);
+    }
+    $body = mb_clean_body_lenient($body);
+    if ($body === '') {
+        throw new MbAccountError('A comment needs some text.');
+    }
+    if (mb_strlen($body) > MB_COMMENT_MAX) {
+        throw new MbAccountError('The comment is ' . mb_strlen($body) . ' characters; a comment holds up to ' . MB_COMMENT_MAX . '. Say it more briefly, or split it.');
+    }
+    $have = $pdo->prepare('SELECT COUNT(*) FROM todo_comments WHERE todo_id = ?');
+    $have->execute([$t['todo_id']]);
+    if ((int) $have->fetchColumn() >= MB_COMMENTS_PER_TODO) {
+        throw new MbAccountError('This to-do already has ' . MB_COMMENTS_PER_TODO . ' comments, the most one holds. Start a new to-do for what is left.');
+    }
+    mb_comment_throttle($pdo, (int) $who['id']);
+    $pdo->prepare('INSERT INTO todo_comments (todo_id, pad_id, author_id, body) VALUES (?, ?, ?, ?)')->execute([$t['todo_id'], $pad['id'], $who['id'], $body]);
+    $id = (int) $pdo->lastInsertId();
+    mb_audit($pdo, (int) $who['id'], 'tcomment.add', 'pad:' . $pad['id'], "#$n comment $id");
+    return mb_todo_comments($pdo, (int) $t['todo_id'], $id - 1, 1)[0];
+}
+
+/** Remove a comment: its author, the pad's owner, or an administrator on a public pad. */
+function mb_todo_comment_remove(PDO $pdo, array $pad, array $who, int $n, int $commentId): void
+{
+    mb_todos_require_write($pdo, $pad, $who);
+    $t = mb_todo($pdo, (int) $pad['id'], $n);
+    $q = $pdo->prepare('SELECT author_id FROM todo_comments WHERE id = ? AND todo_id = ?');
+    $q->execute([$commentId, $t['todo_id'] ?? 0]);
+    $author = $q->fetchColumn();
+    if (!$t || $author === false) {
+        throw new MbAccountError('There is no comment ' . $commentId . ' on to-do ' . $n . ' of this pad.');
+    }
+    $id = (int) $who['id'];
+    if ($id !== (int) $author && $id !== (int) $pad['owner_id'] && !(($pad['visibility'] ?? 'private') === 'public' && !empty($who['is_admin']))) {
+        throw new MbAccountError('Only the person who wrote this comment, or the pad\'s owner, can remove it.');
+    }
+    $pdo->prepare('DELETE FROM todo_comments WHERE id = ?')->execute([$commentId]);
+    mb_audit($pdo, $id, 'tcomment.remove', 'pad:' . $pad['id'], "#$n comment $commentId");
+}
+
+/** A comment as the viewer and tools see it. */
+function mb_todo_comment_public(array $c, array $pad, array $who): array
+{
+    $id = (int) ($who['id'] ?? 0);
+    return ['id' => $c['id'], 'author' => $c['author'], 'kind' => $c['kind'], 'body' => $c['body'], 'ts' => $c['ts'],
+            'can_remove' => $id === (int) $c['author_id'] || $id === (int) $pad['owner_id'] || (($pad['visibility'] ?? 'private') === 'public' && !empty($who['is_admin']))];
 }

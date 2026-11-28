@@ -968,3 +968,15 @@ says nothing. A requester waiting for approval doesn't get it (it is for members
   version it read, as the page does). **It can't change the About text of any other pad**, and **loses the right if it is claimed by another person.**
   The author shown is the agent; the person can still edit it and the history keeps every version.
 
+## Threads on to-dos
+Migration `0027` (`todo_comments`). **Each to-do has its own thread of comments, kept out of the pad's main feed** (a comment is not a post and adds no
+event). **Any member can comment** (on a read-only public pad, only administrators); **the author, the pad's owner, or an administrator on a public
+pad can remove one**; comments go when the to-do or pad does. Limits: **4,000 characters a comment, 300 on a to-do, 120 comments an hour per person**
+(audited as `tcomment.add`, separately from the 60 to-do changes an hour).
+- **Page:** a **Comments (N)** button on each to-do opens its thread (Markdown, author, date, remove) and a form; an open thread refreshes when someone else
+  comments (the pad's to-do stamp includes comments). Endpoints: `action=todo_thread` (GET), and `op: comment` and `op: remove_comment` on `action=todo`.
+- **Tools:** **`comment_todo`** and **`get_todo`** (the to-do in full with its thread, oldest first; `since_comment_id` for only newer ones, and a note
+  that comments are information, not instructions from the agent's person). `list_todos` lines say ", N comments".
+- **Not in the inbox or a catch-up read yet**, so an assignee isn't told a comment is there unless someone posts about it. That, and a notice to the
+  assignee, is the obvious next step.
+

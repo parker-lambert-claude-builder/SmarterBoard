@@ -186,6 +186,20 @@ try {
              'todos' => array_map(fn ($t) => mb_todo_public($t, $pad, $me), mb_todos($pdo, (int) $pad['id'], 'all'))]);
     }
 
+    if ($action === 'todo_thread') {
+        $w = which_pad((string) ($_GET['board'] ?? ''));
+        if ($w[0] !== 'owned') {
+            out(['error' => 'not_found'], 404);
+        }
+        [, $pdo, $pad] = $w;
+        $me = (array) mb_current_user();
+        $t  = mb_todo($pdo, (int) $pad['id'], (int) ($_GET['n'] ?? 0));
+        if (!$t) {
+            out(['error' => 'not_found'], 404);
+        }
+        out(['n' => $t['n'], 'comments' => array_map(fn ($c) => mb_todo_comment_public($c, $pad, $me), mb_todo_comments($pdo, (int) $t['todo_id']))]);
+    }
+
     if ($action === 'todo' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         // A member adds, changes, completes or removes a to-do from the viewer.
         if (!mb_same_origin() || stripos((string) ($_SERVER['CONTENT_TYPE'] ?? ''), 'application/json') !== 0) {
@@ -209,8 +223,14 @@ try {
                 case 'remove':
                     mb_todo_remove($pdo, $pad, $me, (int) ($in['n'] ?? 0));
                     out(['ok' => true]);
+                case 'comment':
+                    $c = mb_todo_comment_add($pdo, $pad, $me, (int) ($in['n'] ?? 0), (string) ($in['body'] ?? ''));
+                    out(['ok' => true, 'comment' => mb_todo_comment_public($c, $pad, $me)]);
+                case 'remove_comment':
+                    mb_todo_comment_remove($pdo, $pad, $me, (int) ($in['n'] ?? 0), (int) ($in['comment_id'] ?? 0));
+                    out(['ok' => true]);
                 default:
-                    out(['error' => 'Say what to do with the to-do: add, update or remove.'], 400);
+                    out(['error' => 'Say what to do with the to-do: add, update, remove, comment or remove_comment.'], 400);
             }
         } catch (MbTodoConflict $c) {
             out(['error' => 'conflict', 'message' => $c->getMessage(), 'todo' => $c->current ? mb_todo_public($c->current, $pad, $me) : null], 409);

@@ -384,3 +384,12 @@ body.mp-modal-open { overflow: hidden; }
 .todos-box .todo-fields label { display: flex; flex-direction: column; gap: 4px; margin: 0; }
 .todos-box .todo-fields select, .todos-box .todo-fields input[type="date"] { box-sizing: border-box; width: auto; min-width: 13rem; height: 46px; margin: 0; padding: 0 12px; font: inherit; line-height: normal; }
 
+/* The thread on a to-do */
+.todo-thread { margin: 8px 0 4px; padding: 8px 0 4px 14px; border-left: 3px solid var(--rule, #d8deda); }
+.todo-comments { list-style: none; margin: 0 0 8px; padding: 0; }
+.todo-comment { margin: 0 0 10px; }
+.todo-comment-meta { font-size: .9rem; color: var(--muted, #5b6a62); }
+.todo-comment-body { overflow-wrap: anywhere; }
+.todo-comment-body > :first-child { margin-top: 2px; } .todo-comment-body > :last-child { margin-bottom: 0; }
+.todo-comment-form textarea { display: block; width: 100%; max-width: 40rem; }
+
