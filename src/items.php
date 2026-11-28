@@ -145,6 +145,9 @@ function mb_items_require_member(PDO $pdo, array $pad, array $who): void
     if (!mb_membership($pdo, (int) $pad['id'], (int) ($who['id'] ?? 0))) {
         throw new MbAccountError('Only members of this pad can change its items.');
     }
+    if (!empty($pad['read_only']) && empty($who['is_admin'])) {
+        throw new MbAccountError('Not saved: this is a read-only public pad. Only Mashpad\'s administrators can change it.');
+    }
 }
 
 /** The most item changes a person may make in an hour, so a looping agent can't flood a pad. */

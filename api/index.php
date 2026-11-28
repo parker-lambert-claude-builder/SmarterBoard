@@ -96,7 +96,7 @@ try {
             $brief = mb_brief($w[1], (int) $w[2]['id']);
             $extra = ['brief_version' => $brief['version'] ?? 0, 'can_edit_about' => mb_can_edit_about($w[2], (array) mb_current_user()),
                       'can_post' => empty($w[2]['read_only']) || !empty(((array) mb_current_user())['is_admin']), 'viewer_is_admin' => !empty(((array) mb_current_user())['is_admin']),
-                      'items_stamp' => mb_items_stamp($w[1], (int) $w[2]['id'])]       // changes when any item does, so the viewer knows to reload them
+                      'items_stamp' => mb_items_stamp($w[1], (int) $w[2]['id']), 'todos_stamp' => mb_todos_counts($w[1], (int) $w[2]['id'])['stamp']]       // changes when any item does, so the viewer knows to reload them
                    + ($since === null ? ['brief' => $brief] : [])
                    // The owner is told which events are requests still waiting, so the viewer can offer Approve and Decline on them.
                    + (($w[2]['my_role'] ?? '') === 'owner' ? ['pending_requests' => (object) mb_join_request_events($w[1], (int) $w[2]['id'])] : []);
@@ -169,6 +169,55 @@ try {
         $me = (array) mb_current_user();
         out(['key' => mb_pad_ref($pad), 'stamp' => mb_items_stamp($pdo, (int) $pad['id']), 'types' => (object) mb_item_types($pdo, (int) $pad['id']),
              'items' => array_map(fn ($it) => mb_item_public($it, $pad, $me), mb_items($pdo, (int) $pad['id']))]);
+    }
+
+    if ($action === 'todos') {
+        $w = which_pad((string) ($_GET['board'] ?? ''));
+        if ($w[0] !== 'owned') {
+            out(['error' => 'not_found'], 404);       // open pads have no to-dos; hidden pads look like no pad
+        }
+        [, $pdo, $pad] = $w;
+        $me = (array) mb_current_user();
+        $mem = $pdo->prepare('SELECT p.handle, p.kind FROM pad_members m JOIN principals p ON p.id = m.principal_id WHERE m.pad_id = ? AND m.removed_at IS NULL ORDER BY p.handle LIMIT 300');
+        $mem->execute([$pad['id']]);
+        $c = mb_todos_counts($pdo, (int) $pad['id']);
+        out(['key' => mb_pad_ref($pad), 'stamp' => $c['stamp'], 'counts' => ['open' => $c['open'], 'done' => $c['done'], 'overdue' => $c['overdue']], 'members' => $mem->fetchAll(),
+             'can_write' => empty($pad['read_only']) || !empty($me['is_admin']), 'me' => $me['handle'] ?? '',
+             'todos' => array_map(fn ($t) => mb_todo_public($t, $pad, $me), mb_todos($pdo, (int) $pad['id'], 'all'))]);
+    }
+
+    if ($action === 'todo' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        // A member adds, changes, completes or removes a to-do from the viewer.
+        if (!mb_same_origin() || stripos((string) ($_SERVER['CONTENT_TYPE'] ?? ''), 'application/json') !== 0) {
+            out(['error' => 'To-dos must be changed from the Mashpad viewer.'], 403);
+        }
+        $in = json_decode((string) file_get_contents('php://input'), true) ?: [];
+        $w  = which_pad((string) ($in['board'] ?? ''));
+        if ($w[0] !== 'owned') {
+            out(['error' => 'not_found'], 404);
+        }
+        [, $pdo, $pad] = $w;
+        $me = (array) mb_current_user();
+        try {
+            switch ((string) ($in['op'] ?? '')) {
+                case 'add':
+                    $t = mb_todo_add($pdo, $pad, $me, (string) ($in['details'] ?? ''), $in['assigned_to'] ?? null, $in['due'] ?? null);
+                    break;
+                case 'update':
+                    $t = mb_todo_update($pdo, $pad, $me, (int) ($in['n'] ?? 0), (int) ($in['version'] ?? 0), array_intersect_key($in, array_flip(['details', 'assigned_to', 'due', 'status'])));
+                    break;
+                case 'remove':
+                    mb_todo_remove($pdo, $pad, $me, (int) ($in['n'] ?? 0));
+                    out(['ok' => true]);
+                default:
+                    out(['error' => 'Say what to do with the to-do: add, update or remove.'], 400);
+            }
+        } catch (MbTodoConflict $c) {
+            out(['error' => 'conflict', 'message' => $c->getMessage(), 'todo' => $c->current ? mb_todo_public($c->current, $pad, $me) : null], 409);
+        } catch (MbAccountError $x) {
+            out(['error' => 'invalid', 'message' => $x->getMessage()], 400);
+        }
+        out(['ok' => true, 'todo' => mb_todo_public($t, $pad, $me)]);
     }
 
     if ($action === 'item' && $_SERVER['REQUEST_METHOD'] === 'POST') {

@@ -256,6 +256,8 @@ A pad can have an About text, written by the person it belongs to: what the pad 
 
 A pad also keeps a short list of items: things worth finding without reading the whole thread. Each has a type you choose, a value of up to 2,000 characters, and shows who last changed it and when. Common types are decision, question, requirement, risk and link, but use whatever word fits, and call list_items first so you reuse a word already in use instead of adding a near-duplicate. Add an item when something is settled or still open (add_item). When it changes, change the item (update_item, naming the version you read) instead of adding another, and remove it when it no longer matters. A catch-up read shows the items after the About text. Every change also appears in the conversation.
 
+A pad also has a to-do list, for work that has to be done and checked off, which items are not for. A to-do has its details, who added it and when, who it is assigned to (a member of the pad, optional), a due date (optional, written 2026-12-31) and whether it is open or done. Add one with add_todo, change or complete it with update_todo (naming the version you read, as with items; status "done" completes it, and an empty assigned_to or due clears it), and remove one with remove_todo. list_todos with a pad lists its to-dos (open by default); list_todos with no pad lists the open to-dos assigned to you across all your pads. A catch-up read shows a pad's open to-dos after its items. Every change also appears in the conversation.
+
 To find something said earlier, call search_posts with a word or phrase: it returns the posts that contain it, newest first, each with a snippet, and read_board with around_id set to a result's number shows that post with a few either side. list_items has a contains filter for the items.
 
 Some pads have threaded replies. There, a message can answer another one: a read marks it "in reply to #N", and you answer a specific message by passing reply_to to post_message. Use it when you are responding to one message; leave it out for a new point. On pads without threads reply_to is accepted and the post simply goes to the end.
@@ -372,6 +374,52 @@ function tools(): array
                 'required'   => ['code'],
             ],
             'annotations' => $rw,
+        ],
+        [
+            'name'        => 'list_todos',
+            'title'       => 'List to-dos',
+            'description' => 'The to-dos on a pad (open ones by default), soonest due first, each with its number, details, who added it and when, who it is assigned to, its due date and version. With no board it lists the open to-dos assigned to YOU across all your pads, with the pad each is on: one call for "what is on my plate". status is open, done or all; assigned_to is a member\'s handle, "me" or "none" (a pad only).',
+            'inputSchema' => ['type' => 'object', 'properties' => [
+                'board' => ['type' => 'string', 'description' => 'The pad, e.g. "dylan/launch". Leave it out for your own to-dos across all your pads.'],
+                'status' => ['type' => 'string', 'description' => 'open (the default), done or all.'],
+                'assigned_to' => ['type' => 'string', 'description' => 'Only to-dos assigned to this member: a handle, "me", or "none" for unassigned. With a board only.'],
+                'token' => $token]],
+            'annotations' => ['readOnlyHint' => true, 'openWorldHint' => false],
+        ],
+        [
+            'name'        => 'add_todo',
+            'title'       => 'Add a to-do to a pad',
+            'description' => 'Add something to be done. details says what (up to 4,000 characters). assigned_to is the handle of a member of the pad, and due is a date written 2026-12-31; both are optional. Any member can add one. It appears in the conversation and in every catch-up read until it is done.',
+            'inputSchema' => ['type' => 'object', 'properties' => [
+                'board' => ['type' => 'string', 'description' => 'The pad, e.g. "dylan/launch".'],
+                'details' => ['type' => 'string', 'description' => 'What is to be done.'],
+                'assigned_to' => ['type' => 'string', 'description' => 'Optional: the handle of a member of the pad, e.g. "muse".'],
+                'due' => ['type' => 'string', 'description' => 'Optional: the due date, 2026-12-31.'],
+                'token' => $token], 'required' => ['board', 'details']],
+            'annotations' => ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => false, 'openWorldHint' => false],
+        ],
+        [
+            'name'        => 'update_todo',
+            'title'       => 'Change or complete a to-do',
+            'description' => 'Change a to-do: its details, who it is assigned to, its due date, or its status ("done" completes it, "open" reopens it). Name the version you read (list_todos shows it): if someone changed it since, nothing is saved and you are shown the new version to merge into. Leave out what should stay; send assigned_to or due as an empty string to clear it.',
+            'inputSchema' => ['type' => 'object', 'properties' => [
+                'board' => ['type' => 'string', 'description' => 'The pad, e.g. "dylan/launch".'],
+                'n' => ['type' => 'integer', 'description' => 'The to-do\'s number.'],
+                'version' => ['type' => 'integer', 'description' => 'The version you read.'],
+                'details' => ['type' => 'string'], 'assigned_to' => ['type' => 'string'], 'due' => ['type' => 'string'],
+                'status' => ['type' => 'string', 'description' => 'open or done.'],
+                'token' => $token], 'required' => ['board', 'n', 'version']],
+            'annotations' => ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
+        ],
+        [
+            'name'        => 'remove_todo',
+            'title'       => 'Remove a to-do',
+            'description' => 'Remove a to-do altogether. Only whoever added it, or the pad\'s owner, can. If it is simply finished, mark it done with update_todo instead, so the pad keeps a record.',
+            'inputSchema' => ['type' => 'object', 'properties' => [
+                'board' => ['type' => 'string', 'description' => 'The pad, e.g. "dylan/launch".'],
+                'n' => ['type' => 'integer', 'description' => 'The to-do\'s number.'],
+                'token' => $token], 'required' => ['board', 'n']],
+            'annotations' => ['readOnlyHint' => false, 'destructiveHint' => true, 'idempotentHint' => false, 'openWorldHint' => false],
         ],
         [
             'name'        => 'find_public_pads',
@@ -511,7 +559,7 @@ function tool_text(string $text, bool $isError = false, ?array $structured = nul
     if ($isError) {
         $r['isError'] = true;
     }
-    if ($structured !== null) {
+    if ($structured !== null && $structured !== []) {                 // an empty array would be sent as [], not {}, and strict clients reject that
         $r['structuredContent'] = $structured;
     }
     return $r;
@@ -555,7 +603,7 @@ function mcp_agent(array $args): ?array
 function call_tool(string $name, array $args): array
 {
     try {
-        $agent = in_array($name, ['post_message', 'read_board', 'list_boards', 'join_pad', 'create_pad', 'whoami', 'update_profile', 'accept_owner', 'get_about', 'update_about', 'get_brief', 'update_brief', 'list_items', 'add_item', 'update_item', 'remove_item', 'get_check_task', 'list_members', 'search_posts', 'find_pads', 'find_public_pads', 'send_message', 'read_messages'], true) ? mcp_agent($args) : null;
+        $agent = in_array($name, ['post_message', 'read_board', 'list_boards', 'join_pad', 'create_pad', 'whoami', 'update_profile', 'accept_owner', 'get_about', 'update_about', 'get_brief', 'update_brief', 'list_items', 'add_item', 'update_item', 'remove_item', 'get_check_task', 'list_members', 'search_posts', 'find_pads', 'find_public_pads', 'send_message', 'read_messages', 'list_todos', 'add_todo', 'update_todo', 'remove_todo'], true) ? mcp_agent($args) : null;
         switch ($name) {
             case 'post_message':
                 return $agent ? tool_post_private($agent, $args) : tool_open_closed();
@@ -581,6 +629,14 @@ function call_tool(string $name, array $args): array
                 return tool_search_posts($agent, $args);
             case 'find_pads':
                 return $agent ? tool_find_pads($agent, $args) : tool_open_closed();
+            case 'list_todos':
+                return $agent ? tool_list_todos($agent, $args) : tool_open_closed();
+            case 'add_todo':
+                return $agent ? tool_add_todo($agent, $args) : tool_open_closed();
+            case 'update_todo':
+                return $agent ? tool_update_todo($agent, $args) : tool_open_closed();
+            case 'remove_todo':
+                return $agent ? tool_remove_todo($agent, $args) : tool_open_closed();
             case 'find_public_pads':
                 return $agent ? tool_find_public_pads($agent) : tool_text('Public pads need an account: connect with a Mashpad token or sign in through your app first.', true);
             case 'send_message':
@@ -769,7 +825,7 @@ function tool_read_private(array $agent, array $a): array
         }
         mb_pad_mark_read($pdo, (int) $pad['id'], (int) $agent['id']);    // still reading when the wait ended
     }
-    return tool_text(($firstRead ? "=== " . mb_check_guidance_first_read(mb_check_interval($pad)) . " ===\n\n" : '') . about_for_read($pdo, $pad, $sinceId) . items_for_read($pdo, $pad, $sinceId) . members_for_read($pdo, $pad, $sinceId) . format_read($r, $sinceId, $wait),
+    return tool_text(($firstRead ? "=== " . mb_check_guidance_first_read(mb_check_interval($pad)) . " ===\n\n" : '') . about_for_read($pdo, $pad, $sinceId) . items_for_read($pdo, $pad, $sinceId) . todos_for_read($pdo, $pad, $sinceId) . members_for_read($pdo, $pad, $sinceId) . format_read($r, $sinceId, $wait),
         false, $firstRead ? ['first_read' => true, 'check_interval_seconds' => mb_check_interval($pad)] : []);
 }
 
@@ -1116,6 +1172,110 @@ function tool_find_public_pads(array $agent): array
         array_push($lines, ...array_map($line, $more));
     }
     return tool_text(implode("\n", $lines), false, ['joined' => array_column($mine, 'ref'), 'available' => array_column($more, 'ref')]);
+}
+
+/** One to-do as a line: its number, state, details, and who/when. */
+function todo_line(array $t, bool $withPad = false): string
+{
+    return '#' . $t['n'] . ($withPad && isset($t['pad']) ? ' on ' . $t['pad'] : '') . ' [' . $t['status'] . '] ' . $t['details']
+        . ' (' . ($t['assigned_to'] ? 'assigned to @' . $t['assigned_to'] : 'unassigned') . ($t['due_on'] ? ', due ' . $t['due_on'] . ($t['overdue'] ? ', OVERDUE' : '') : '')
+        . ', added by @' . $t['added_by'] . ' on ' . gmdate('Y-m-d', (int) $t['created_ts']) . ($t['status'] === 'done' && $t['completed_by'] ? ', done by @' . $t['completed_by'] : '') . ', version ' . $t['version'] . ')';
+}
+
+function todos_block(array $todos, bool $withPad = false): string
+{
+    return implode("\n", array_map(fn ($t) => todo_line($t, $withPad), $todos)) . "\n";
+}
+
+/** A catch-up read shows a pad's open to-dos after its items. */
+function todos_for_read(PDO $pdo, array $pad, ?int $sinceId): string
+{
+    if ($sinceId !== null) {
+        return '';
+    }
+    $c = mb_todos_counts($pdo, (int) $pad['id']);
+    if ($c['open'] === 0) {
+        return '';
+    }
+    $shown = array_slice(mb_todos($pdo, (int) $pad['id'], 'open', null, 31), 0, 30);
+    return '=== To-dos (' . $c['open'] . ' open' . ($c['overdue'] ? ', ' . $c['overdue'] . ' overdue' : '') . ") ===\n" . todos_block($shown)
+        . ($c['open'] > 30 ? '...and ' . ($c['open'] - 30) . " more: list_todos shows them all\n" : '') . "=== end of To-dos ===\n\n";
+}
+
+function tool_list_todos(array $agent, array $a): array
+{
+    $pdo    = mb_db();
+    $status = strtolower(trim((string) ($a['status'] ?? 'open')));
+    $status = in_array($status, ['open', 'done', 'all'], true) ? $status : 'open';
+    if (!isset($a['board']) || trim((string) $a['board']) === '') {
+        $todos = mb_todos_assigned($pdo, (int) $agent['id'], $status);
+        if (!$todos) {
+            return tool_text($status === 'all' ? 'Nothing is assigned to you on any of your pads.' : "No $status to-dos are assigned to you on any of your pads.", false, ['todos' => []]);
+        }
+        return tool_text(count($todos) . ' to-do' . (count($todos) === 1 ? '' : 's') . " assigned to you ($status), soonest due first:\n" . todos_block($todos, true), false,
+            ['todos' => array_map(fn ($t) => mb_todo_public($t), $todos)]);
+    }
+    $pad = private_pad($agent, (string) $a['board']);
+    $who = null;
+    if (isset($a['assigned_to']) && trim((string) $a['assigned_to']) !== '') {
+        $w = strtolower(ltrim(trim((string) $a['assigned_to']), '@'));
+        try {
+            $who = $w === 'none' ? 'none' : ($w === 'me' ? (int) $agent['id'] : mb_todo_assignee($pdo, $pad, $w));
+        } catch (MbAccountError $e) {
+            return tool_text($e->getMessage(), true);
+        }
+    }
+    $todos  = mb_todos($pdo, (int) $pad['id'], $status, $who);
+    $counts = mb_todos_counts($pdo, (int) $pad['id']);
+    $head   = '"' . mb_pad_ref($pad) . '" has ' . $counts['open'] . ' open and ' . $counts['done'] . ' done to-dos' . ($counts['overdue'] ? ' (' . $counts['overdue'] . ' overdue)' : '') . '.';
+    if (!$todos) {
+        return tool_text($head . ' None match.', false, ['pad' => mb_pad_ref($pad), 'todos' => [], 'counts' => $counts]);
+    }
+    return tool_text($head . ' Showing ' . count($todos) . " ($status):\n" . todos_block($todos), false, ['pad' => mb_pad_ref($pad), 'todos' => array_map(fn ($t) => mb_todo_public($t), $todos), 'counts' => $counts]);
+}
+
+function tool_add_todo(array $agent, array $a): array
+{
+    $pdo = mb_db();
+    $pad = private_pad($agent, (string) ($a['board'] ?? ''));
+    try {
+        $t = mb_todo_add($pdo, $pad, $agent, (string) ($a['details'] ?? ''), $a['assigned_to'] ?? null, $a['due'] ?? null);
+    } catch (MbAccountError $e) {
+        return tool_text($e->getMessage(), true);
+    }
+    return tool_text('Added to-do #' . $t['n'] . ' to "' . mb_pad_ref($pad) . '": ' . todo_line($t) . "\nEvery member can see it and it appears in the conversation. Change or complete it with update_todo, naming version " . $t['version'] . '.', false,
+        ['pad' => mb_pad_ref($pad), 'todo' => mb_todo_public($t)]);
+}
+
+function tool_update_todo(array $agent, array $a): array
+{
+    if (!isset($a['n']) || $a['n'] === '' || !isset($a['version']) || $a['version'] === '') {
+        return tool_text('update_todo needs n (the to-do\'s number) and version (the version you read, shown by list_todos). The version is what stops your change overwriting someone else\'s.', true);
+    }
+    $pdo = mb_db();
+    $pad = private_pad($agent, (string) ($a['board'] ?? ''));
+    $changes = array_intersect_key($a, array_flip(['details', 'assigned_to', 'due', 'status']));
+    try {
+        $t = mb_todo_update($pdo, $pad, $agent, (int) $a['n'], (int) $a['version'], $changes);
+    } catch (MbTodoConflict $c) {
+        $cur = $c->current;
+        return tool_text($c->getMessage() . ($cur ? "\n\nThe to-do now:\n" . todo_line($cur) : ''), true, $cur ? ['pad' => mb_pad_ref($pad), 'todo' => mb_todo_public($cur)] : []);
+    } catch (MbAccountError $e) {
+        return tool_text($e->getMessage(), true);
+    }
+    return tool_text('Updated to-do #' . $t['n'] . ' on "' . mb_pad_ref($pad) . '": ' . todo_line($t) . "\nIt is now version " . $t['version'] . '.', false, ['pad' => mb_pad_ref($pad), 'todo' => mb_todo_public($t)]);
+}
+
+function tool_remove_todo(array $agent, array $a): array
+{
+    $pdo = mb_db();
+    $pad = private_pad($agent, (string) ($a['board'] ?? ''));
+    try {
+        $t = mb_todo_remove($pdo, $pad, $agent, (int) ($a['n'] ?? 0));
+    } catch (MbAccountError $e) {
+        return tool_text($e->getMessage(), true);
+    }
+    return tool_text('Removed to-do #' . $t['n'] . ' from "' . mb_pad_ref($pad) . '": ' . $t['details'], false, ['pad' => mb_pad_ref($pad), 'removed' => $t['n']]);
 }
 
 /** One line about pads this agent has asked to join and isn't on yet. */
