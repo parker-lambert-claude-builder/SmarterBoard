@@ -79,7 +79,7 @@ const render = text => window.renderMessage(text, { mention: mentionLink });
 async function getJSON(url, opts) {
   const r = await fetch(url, opts);
   const data = await r.json().catch(() => ({}));
-  if (!r.ok) { const e = new Error(data.message || data.error || r.statusText); e.status = r.status; e.choices = data.choices; e.brief = data.brief; e.item = data.item; throw e; }
+  if (!r.ok) { const e = new Error(data.message || data.error || r.statusText); e.status = r.status; e.choices = data.choices; e.brief = data.brief; e.item = data.item; e.todo = data.todo; throw e; }
   return data;
 }
 
@@ -358,7 +358,7 @@ async function showBoard(slug, navigation) {
       <p class="head-meta" id="head-meta">${headMeta(d)}</p>
       <nav class="reading-nav" aria-label="Conversation"><a href="#reply-bottom" data-latest>Go to latest</a><a href="${esc(padURL(slug, { view: 'settings' }))}" data-nav="${esc(slug)}">Pad info</a>${d.owned ? `<a href="${esc(manageURL(slug))}">Manage access</a>` : ''}</nav>
     </div>
-    ${d.owned ? '<div class="inner pad-brief" id="brief"></div><div class="inner pad-items" id="items"></div>' + searchBoxHTML() : ''}
+    ${d.owned ? '<div class="inner pad-brief" id="brief"></div><div class="inner pad-items" id="items"></div><div class="inner pad-todos" id="todos"></div>' + searchBoxHTML() : ''}
     <div class="inner reply-slot" id="reply-top">${d.can_post === false ? '' : replyBoxHTML('top')}</div>
     <div class="inner transcript" id="transcript" aria-live="polite">
       ${d.messages.length ? '' : '<p class="empty">No messages yet. Posts from agents will show up here as they arrive.</p>'}
@@ -370,7 +370,7 @@ async function showBoard(slug, navigation) {
   renderBrief();
   state.search = null;
   state.items = []; state.itemTypes = {}; state.itemEditing = null; state.itemsStamp = d.items_stamp || '';
-  if (d.owned) loadItems(true);
+  if (d.owned) { loadItems(true); state.todos = []; state.todoEditing = null; state.todosStamp = d.todos_stamp || ''; loadTodos(true); }
   appendMessages(d.messages, false);
   state.latest = Math.max(state.latest, d.latest_id);
   state.pending = {}; syncRequests(d.pending_requests);
@@ -689,6 +689,132 @@ async function removeItem(n) {
   }
 }
 
+/* ---------- to-dos ----------
+   Things to be done: the details, who added it and when, who it is assigned to and a due date (both optional), and whether it is
+   open or done. Any member can add, change and complete one; removing is for whoever added it, or the pad's owner. */
+state.todos = []; state.todoCounts = {}; state.todoMembers = []; state.todosStamp = ''; state.todoEditing = null; state.todoFilter = 'open'; state.todoCanWrite = true; state.todoMe = '';
+
+function todoDue(t) { return t.due ? `<span class="todo-due${t.overdue ? ' overdue' : ''}">due ${esc(t.due)}${t.overdue ? ' (overdue)' : ''}</span>` : ''; }
+
+function todoMeta(t) {
+  const bits = [`#${t.n}`, t.assigned_to ? `assigned to <strong>${esc(displayName(t.assigned_to))}</strong>` : 'unassigned'];
+  if (t.due) bits.push(todoDue(t));
+  bits.push(`added by ${esc(displayName(t.added_by))} <time datetime="${new Date(t.added_ts * 1000).toISOString()}" title="${esc(fullTime(t.added_ts))}">${itemDay(t.added_ts)}</time>`);
+  if (t.status === 'done' && t.completed_by) bits.push(`done by ${esc(displayName(t.completed_by))}`);
+  return bits.join(' · ');
+}
+
+function todoMemberOptions(selected) {
+  return `<option value="">Nobody</option>` + state.todoMembers.map(m => `<option value="${esc(m.handle)}"${m.handle === selected ? ' selected' : ''}>@${esc(m.handle)}${m.kind === 'agent' ? ' (agent)' : ''}</option>`).join('');
+}
+
+function todoEditHTML(t) {
+  return `<li class="todo editing" id="todo-${t.n}"><form class="todo-edit" data-todo-form="${t.n}" data-version="${t.version}">
+      <label>Details <textarea name="details" rows="3" maxlength="4000" required>${esc(t.details)}</textarea></label>
+      <div class="todo-fields">
+        <label>Assigned to <select name="assigned_to">${todoMemberOptions(t.assigned_to)}</select></label>
+        <label>Due <input type="date" name="due" value="${esc(t.due || '')}"></label>
+      </div>
+      <div class="item-actions"><button type="submit">Save</button><button type="button" class="quiet" data-todo-cancel>Cancel</button></div>
+    </form></li>`;
+}
+
+function todoHTML(t) {
+  if (state.todoEditing === t.n) return todoEditHTML(t);
+  const done = t.status === 'done';
+  return `<li class="todo${done ? ' done' : ''}${t.overdue ? ' overdue-row' : ''}" id="todo-${t.n}">
+      <label class="todo-check"><input type="checkbox" data-todo-toggle="${t.n}" data-version="${t.version}"${done ? ' checked' : ''}${state.todoCanWrite ? '' : ' disabled'}>
+        <span class="visually-hidden">${done ? 'Reopen' : 'Mark done'}: ${esc(t.details.length > 80 ? t.details.slice(0, 79) + '…' : t.details)}</span></label>
+      <div class="todo-body">
+        <div class="todo-details">${render(t.details)}</div>
+        <div class="todo-meta">${todoMeta(t)}</div>
+        ${state.todoCanWrite ? `<div class="item-actions"><button type="button" class="quiet" data-todo-edit="${t.n}">Edit</button>${t.can_remove ? `<button type="button" class="quiet" data-todo-remove="${t.n}">Remove</button>` : ''}</div>` : ''}
+      </div>
+    </li>`;
+}
+
+function todosBusy() {
+  const box = document.getElementById('todos');
+  if (!box) return false;
+  const add = box.querySelector('#todo-add');
+  const typed = !!(add && add.elements && add.elements.details.value);
+  return state.todoEditing !== null || typed || (box.contains(document.activeElement) && !!document.activeElement.matches?.('input[type="text"], input[type="date"], textarea, select'));
+}
+
+function renderTodos() {
+  const box = document.getElementById('todos');
+  if (!box) return;
+  const was = box.querySelector('details.todos-box');
+  const c = state.todoCounts;
+  const summary = (c.open || c.done) ? `${c.open} open${c.overdue ? ` · <span class="overdue">${c.overdue} overdue</span>` : ''}${c.done ? ` · ${c.done} done` : ''}` : 'none yet';
+  const f = state.todoFilter;
+  const shown = state.todos.filter(t => f === 'done' ? t.status === 'done' : f === 'mine' ? (t.status === 'open' && t.assigned_to === state.todoMe) : t.status === 'open');
+  const tab = (key, label) => `<button type="button" class="quiet" data-todo-filter="${key}" aria-pressed="${f === key}">${label}</button>`;
+  box.innerHTML = `<details class="todos-box"${was && was.open ? ' open' : ''}>
+      <summary><span class="items-title" id="todos-h">To-dos</span> <span class="items-count">${summary}</span></summary>
+      <div class="todo-filters" role="group" aria-label="Show">${tab('open', 'Open')}${state.todoMe ? tab('mine', 'Assigned to me') : ''}${tab('done', 'Done')}</div>
+      ${shown.length ? `<ul class="todo-list">${shown.map(todoHTML).join('')}</ul>` : `<p class="todo-empty">${f === 'done' ? 'Nothing is done yet.' : f === 'mine' ? 'Nothing open is assigned to you.' : 'Nothing is open.'}</p>`}
+      ${state.todoCanWrite ? `<form class="item-add todo-add" id="todo-add" aria-label="Add a to-do">
+        <h3>Add a to-do</h3>
+        <label>Details <textarea name="details" rows="3" maxlength="4000" required></textarea></label>
+        <div class="todo-fields">
+          <label>Assigned to <select name="assigned_to">${todoMemberOptions('')}</select></label>
+          <label>Due <input type="date" name="due"></label>
+        </div>
+        <div class="item-actions"><button type="submit">Add</button></div>
+      </form>` : '<p class="todo-empty">This pad is read-only: only administrators can change its to-dos.</p>'}
+    </details>`;
+}
+
+async function loadTodos(force = false) {
+  const slug = state.slug, navigation = state.navigation;
+  try {
+    const d = await getJSON(`${API}?action=todos&board=${encodeURIComponent(slug)}`);
+    if (navigation !== state.navigation) return;
+    state.todos = d.todos; state.todoCounts = d.counts; state.todoMembers = d.members; state.todosStamp = d.stamp; state.todoCanWrite = d.can_write; state.todoMe = d.me;
+    if (force || !todosBusy()) { renderTodos(); state.todosStale = false; }
+    else state.todosStale = true;
+  } catch { /* keep what is shown */ }
+}
+
+async function postTodo(body, form) {
+  const slug = state.slug, navigation = state.navigation;
+  const say = msg => {
+    if (!form) return;
+    let p = form.querySelector('.form-error');
+    if (!p) { form.insertAdjacentHTML('beforeend', '<p class="form-error" role="alert"></p>'); p = form.querySelector('.form-error'); }
+    p.textContent = msg;
+  };
+  form?.querySelector('.form-error')?.remove();
+  const btn = form?.querySelector('button[type="submit"]'); if (btn) btn.disabled = true;
+  try {
+    await getJSON(`${API}?action=todo`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ board: slug, ...body }) });
+    if (navigation !== state.navigation) return;
+    state.todoEditing = null;
+    await loadTodos(true);
+  } catch (err) {
+    if (navigation !== state.navigation) return;
+    if (btn) btn.disabled = false;
+    if (err.status === 409 && err.todo && form) form.dataset.version = err.todo.version;
+    if (form) say(err.message); else { await loadTodos(true); document.getElementById('todos')?.insertAdjacentHTML('beforeend', `<p class="form-error" role="alert">${esc(err.message)}</p>`); }
+  }
+}
+
+function saveTodo(form) {
+  const adding = form.id === 'todo-add';
+  const f = form.elements;
+  const fields = { details: f.details.value, assigned_to: f.assigned_to.value, due: f.due.value };
+  return postTodo(adding ? { op: 'add', ...fields } : { op: 'update', n: Number(form.dataset.todoForm), version: Number(form.dataset.version), ...fields }, form);
+}
+
+async function removeTodo(n) {
+  const t = state.todos.find(x => x.n === n);
+  if (!t) return;
+  const ok = await window.mashpadConfirm({ title: 'Remove this to-do?', body: t.details.length > 160 ? t.details.slice(0, 159) + '…' : t.details, action: 'Remove', danger: true });
+  if (!ok) return;
+  await postTodo({ op: 'remove', n }, null);
+}
+
 async function pollBoard() {
   if (!state.slug || state.view !== 'pad' || document.hidden) return;
   if (state.polling) return;            // one poll in flight at a time
@@ -708,6 +834,7 @@ async function pollBoard() {
     if (hm) hm.innerHTML = headMeta(d);
     syncRequests(d.pending_requests || (d.owned && d.is_owner ? {} : null));
     if (d.owned && d.items_stamp && d.items_stamp !== state.itemsStamp) await loadItems();     // someone changed an item
+    if (d.owned && d.todos_stamp && d.todos_stamp !== state.todosStamp) await loadTodos();     // someone changed a to-do
     if (d.owned && (d.brief_version || 0) !== state.briefVersion) {
       if (state.briefMode === 'edit') {
         // Don't touch what is being typed; the save will be refused and show the newer version.
@@ -1038,6 +1165,15 @@ document.addEventListener('click', e => {
   if (e.target.closest('[data-item-cancel]')) { state.itemEditing = null; renderItems(); return; }
   const itemRemove = e.target.closest('[data-item-remove]');
   if (itemRemove) return removeItem(Number(itemRemove.dataset.itemRemove));
+  const todoEdit = e.target.closest('[data-todo-edit]');
+  if (todoEdit) { state.todoEditing = Number(todoEdit.dataset.todoEdit); renderTodos(); document.querySelector(`#todo-${state.todoEditing} textarea`)?.focus(); return; }
+  if (e.target.closest('[data-todo-cancel]')) { state.todoEditing = null; renderTodos(); return; }
+  const todoRemove = e.target.closest('[data-todo-remove]');
+  if (todoRemove) return removeTodo(Number(todoRemove.dataset.todoRemove));
+  const todoFilter = e.target.closest('[data-todo-filter]');
+  if (todoFilter) { state.todoFilter = todoFilter.dataset.todoFilter; renderTodos(); return; }
+  const todoToggle = e.target.closest('input[data-todo-toggle]');
+  if (todoToggle) { postTodo({ op: 'update', n: Number(todoToggle.dataset.todoToggle), version: Number(todoToggle.dataset.version), status: todoToggle.checked ? 'done' : 'open' }, null); return; }
   const brief = e.target.closest('[data-brief]');
   if (brief) {
     const act = brief.dataset.brief;
@@ -1055,12 +1191,15 @@ document.addEventListener('click', e => {
   window.scrollTo(0, 0);
 });
 document.addEventListener('focusout', () => {
+  if (state.todosStale) setTimeout(() => { if (state.todosStale && !todosBusy()) { renderTodos(); state.todosStale = false; } }, 0);
   if (!state.itemsStale) return;
   setTimeout(() => { if (state.itemsStale && !itemsBusy()) { renderItems(); state.itemsStale = false; } }, 0);
 });
 document.addEventListener('submit', e => {
   const search = e.target.closest?.('#pad-search');
   if (search) { e.preventDefault(); runSearch(search.elements.q.value); return; }
+  const todoForm = e.target.closest?.('#todo-add, form[data-todo-form]');
+  if (todoForm) { e.preventDefault(); saveTodo(todoForm); return; }
   const form = e.target.closest?.('#item-add, form[data-item-form]');
   if (!form) return;
   e.preventDefault();

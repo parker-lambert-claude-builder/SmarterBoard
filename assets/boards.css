@@ -361,3 +361,21 @@ body.mp-modal-open { overflow: hidden; }
 .side-more { display: block; margin: 6px 0 0; padding: 4px 2px 4px 12px; font-size: .9rem; }
 .readonly-note { margin: 0; padding: 12px 14px; border: 1px solid var(--rule, #d8deda); border-radius: 8px; color: var(--muted, #5b6a62); }
 
+/* To-dos */
+.todos-box { margin: 12px 0; }
+.todo-filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.todo-filters button[aria-pressed="true"] { font-weight: 700; text-decoration: underline; }
+.todo-list { list-style: none; margin: 0; padding: 0; }
+.todo { display: flex; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--rule, #d8deda); }
+.todo-check { flex: none; padding-top: 4px; }
+.todo-check input { width: 22px; height: 22px; }
+.todo-body { min-width: 0; flex: 1; }
+.todo-details { overflow-wrap: anywhere; }
+.todo-details > :first-child { margin-top: 0; } .todo-details > :last-child { margin-bottom: 0; }
+.todo.done .todo-details { color: var(--muted, #5b6a62); text-decoration: line-through; }
+.todo-meta { font-size: .9rem; color: var(--muted, #5b6a62); margin-top: 2px; }
+.todo-meta .overdue, .items-count .overdue, .todo-due.overdue { color: #8a2a1f; font-weight: 600; }
+.todo-fields { display: flex; flex-wrap: wrap; gap: 12px 20px; margin: 8px 0; }
+.todo-fields label { display: block; }
+.todo-empty { margin: 8px 0; color: var(--muted, #5b6a62); }
+

@@ -537,7 +537,7 @@ test('a private pad is addressed as pads/owner/name everywhere, never with ?b= o
     const html = list + element('main').innerHTML;
     assert.doesNotMatch(html, /\?b=|\.php/);
   }
-  assert.ok(requests.every(u => /\/api\/\?action=(read|brief|items)&board=alice%2Flaunch/.test(u)), requests.join(' '));
+  assert.ok(requests.every(u => /\/api\/\?action=(read|brief|items|todos)&board=alice%2Flaunch/.test(u)), requests.join(' '));
 });
 
 test('a bare name that turns out to be a private pad settles on the pad\'s full address', async () => {

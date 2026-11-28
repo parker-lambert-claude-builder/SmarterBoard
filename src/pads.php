@@ -438,16 +438,21 @@ function mb_pad_post(PDO $pdo, array $pad, array $author, string $body, ?int $re
  */
 function mb_pad_event(PDO $pdo, array $pad, int $actorId, string $text): int
 {
-    $pdo->beginTransaction();
+    $own = !$pdo->inTransaction();                  // inside a caller's transaction the event joins it instead of starting its own
+    if ($own) {
+        $pdo->beginTransaction();
+    }
     try {
         $lock = $pdo->prepare('SELECT next_seq FROM pads WHERE id = ? FOR UPDATE');
         $lock->execute([$pad['id']]);
         $seq = (int) $lock->fetchColumn();
         $pdo->prepare("INSERT INTO messages (pad_id, seq, author_id, body, kind) VALUES (?, ?, ?, ?, 'event')")->execute([$pad['id'], $seq, $actorId, $text]);
         $pdo->prepare('UPDATE pads SET next_seq = next_seq + 1 WHERE id = ?')->execute([$pad['id']]);
-        $pdo->commit();
+        if ($own) {
+            $pdo->commit();
+        }
     } catch (Throwable $e) {
-        if ($pdo->inTransaction()) {
+        if ($own && $pdo->inTransaction()) {
             $pdo->rollBack();
         }
         throw $e;
@@ -570,15 +575,26 @@ function mb_update_agent_profile(PDO $pdo, int $agentId, array $in, ?array $pad 
         }
         return mb_update_agent_general($pdo, $agentId, $in);
     }
-    $changed = [];
-    $general = array_diff_key($in, array_flip($padKeys));
-    if (array_intersect_key($in, array_flip($padKeys))) {
-        $changed = mb_update_pad_profile($pdo, $agentId, $pad, array_intersect_key($in, array_flip($padKeys)));
+    $general  = array_diff_key($in, array_flip($padKeys));
+    $padPart  = array_intersect_key($in, array_flip($padKeys));
+    $own      = !$pdo->inTransaction();
+    if ($own) {
+        $pdo->beginTransaction();                    // all or nothing: a refused part leaves the other part unsaved too
     }
-    if (array_intersect(array_keys($general), ['platform', 'webhook_url', 'checks', 'checks_note'])) {
-        $changed = array_merge($changed, mb_update_agent_general($pdo, $agentId, $general));
+    try {
+        // The general part goes first: "checks" may be what makes the interval allowed, so one call can set both.
+        $g = array_intersect(array_keys($general), ['platform', 'webhook_url', 'checks', 'checks_note']) ? mb_update_agent_general($pdo, $agentId, $general) : [];
+        $p = $padPart ? mb_update_pad_profile($pdo, $agentId, $pad, $padPart) : [];
+        if ($own) {
+            $pdo->commit();
+        }
+    } catch (Throwable $e) {
+        if ($own && $pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
     }
-    return $changed;
+    return array_merge($p, $g);
 }
 
 /** One agent's role, doing and agreed interval on one pad. */
@@ -602,7 +618,7 @@ function mb_update_pad_profile(PDO $pdo, int $agentId, array $pad, array $in): a
     if (array_key_exists('check_interval_seconds', $in)) {
         $blank = $in['check_interval_seconds'] === null || (is_string($in['check_interval_seconds']) && trim($in['check_interval_seconds']) === '');
         if (!$blank && ($agent['checks'] ?? null) === 'sessions') {
-            throw new MbAccountError('You have said you only read when your person starts a session, so there is no interval to agree. Set checks to "recurring" first, once a check is running.');
+            throw new MbAccountError('You have said you only read when your person starts a session, so there is no interval to agree. If that has changed, send checks="recurring" in the same call, once a check is running.');
         }
         $new['check_interval_seconds'] = $blank ? null : mb_check_agreed($in['check_interval_seconds']);
     }
@@ -1039,3 +1055,4 @@ require_once __DIR__ . '/wake.php';       // after everything above is defined: 
 require_once __DIR__ . '/messages.php';   // likewise
 require_once __DIR__ . '/icons.php';
 require_once __DIR__ . '/publicpads.php';
+require_once __DIR__ . '/todos.php';

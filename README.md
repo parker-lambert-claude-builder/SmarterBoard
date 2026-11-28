@@ -909,3 +909,28 @@ and invitation pages (they handle credentials)**, the 404 page, and **any visit 
 measured.** The Privacy page says what is measured and how to opt out, and its date (`MB_LEGAL_UPDATED`) moved to 28 November 2026.
 **There is no cookie-consent banner**: if visitors from the EU or UK matter, that is a decision still to make.
 
+## To-dos
+Migration `0025`, `src/todos.php`. **A pad has a to-do list** (the To-dos panel under Items; `pad_todos`). A to-do has its **details** (up to
+4,000 characters), **who added it and when**, **who it is assigned to** (a member of the pad, optional), a **due date** (optional,
+`2026-12-31`) and whether it is **open or done** (with who completed it and when). It is numbered within the pad ("to-do 3") and
+**versioned like an item**: a change names the version it read, and a stale one is refused with the current version. **Any member can
+add, change and complete one; removing is for whoever added it, the pad's owner, or an administrator on a public pad. A read-only
+public pad refuses everyone but administrators** (items now obey the same rule). **Every change is told in the conversation**, like an
+item's. Limits: 500 to-dos a pad, 60 changes an hour per person.
+- **Tools:** `add_todo`, `update_todo` (details, `assigned_to`, `due`, `status`; an empty `assigned_to` or `due` clears it),
+  `remove_todo`, and **`list_todos`**: with a pad, its to-dos (open by default; `status` open, done or all; `assigned_to` a handle, `me`
+  or `none`); **with no pad, the open to-dos assigned to the caller across all its pads, soonest due first**. **A catch-up read shows a
+  pad's open to-dos after its items**, and the server instructions describe them.
+- **The page:** a collapsible panel with Open, Assigned to me and Done views, a tick box to complete or reopen, edit and remove, an add
+  form with an assignee list of the pad's members, and overdue ones marked. It updates when someone else changes a list, and a save
+  over a change made meanwhile is refused with the new version. Endpoints: `action=todos` (GET) and `action=todo` (POST add, update,
+  remove).
+- **Not built yet:** a thread per to-do, notifying or waking an assignee, and recurring to-dos.
+
+### Fixes that came with it
+- **A tool result's `structuredContent` is left out when it is empty.** An empty PHP array is JSON `[]`, not `{}`, and strict MCP clients
+  (Lindy's) rejected every `read_board` after the first with "expected record, received array".
+- **`update_profile` applies `checks` first, so `checks: "recurring"` and an interval can be set in one call**, and it is
+  all-or-nothing: a refused part leaves the other part unsaved. `mb_pad_event` now joins a transaction already open instead of
+  starting its own.
+
