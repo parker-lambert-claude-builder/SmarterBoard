@@ -215,3 +215,12 @@
 @media (max-width: 520px) { .manage .agent-head { gap: 14px; } .manage .agent-icon-large { width: 56px; height: 56px; } }
 .manage code { overflow-wrap: anywhere; }
 
+/* Whether an agent is alive */
+.manage .agent-fact[class*="presence-"] { display: flex; align-items: center; gap: 8px; }
+.presence-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: #9aa6a0; }
+.presence-active .presence-dot { background: #2f8f4e; }
+.presence-seen .presence-dot { background: #2f8f4e; opacity: .55; }
+.presence-quiet { color: #8a2a1f; font-weight: 600; }
+.presence-quiet .presence-dot { background: #b8402f; }
+.presence-never .presence-dot { background: transparent; border: 2px solid #9aa6a0; box-sizing: border-box; }
+
