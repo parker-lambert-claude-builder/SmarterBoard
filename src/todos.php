@@ -17,12 +17,15 @@ const MB_TODO_WRITES      = 60;       // changes per person per hour
 
 class MbTodoConflict extends MbAccountError
 {
-    public function __construct(public ?array $current, int $base)
+    /** $never: the number was never used on this pad (so "removed" would be wrong); $highest: the highest number the pad has used. */
+    public function __construct(public ?array $current, int $base, bool $never = false, int $highest = 0)
     {
-        parent::__construct($current
+        parent::__construct($never
+            ? 'Not saved: there is no to-do with that number on this pad' . ($highest > 0 ? ' (its to-dos are numbered 1 to ' . $highest . ')' : ', and it has none yet') . '. Call list_todos to see them.'
+            : ($current
             ? 'Not saved: to-do ' . $current['n'] . ' changed since you read it. You had version ' . $base . '; it is now version ' . $current['version']
               . ', updated by @' . $current['updated_by'] . ' at ' . mb_time($current['updated_ts']) . '. Read it again, merge your change into the new version, and update that.'
-            : 'Not saved: that to-do no longer exists. It was removed since you read it.');
+            : 'Not saved: that to-do no longer exists. It was removed since you read it.'));
     }
 }
 
@@ -242,7 +245,8 @@ function mb_todo_update(PDO $pdo, array $pad, array $who, int $n, int $baseVersi
         $cur = $q->fetch();
         if (!$cur) {
             $pdo->commit();
-            throw new MbTodoConflict(null, $baseVersion);
+            $hi = mb_todo_highest($pdo, (int) $pad['id']);
+            throw new MbTodoConflict(null, $baseVersion, $n < 1 || $n > $hi, $hi);
         }
         if ((int) $cur['version'] !== $baseVersion) {
             $pdo->commit();
@@ -299,7 +303,8 @@ function mb_todo_remove(PDO $pdo, array $pad, array $who, int $n): array
     mb_todos_require_write($pdo, $pad, $who);
     $t = mb_todo($pdo, (int) $pad['id'], $n);
     if (!$t) {
-        throw new MbTodoConflict(null, 0);
+        $hi = mb_todo_highest($pdo, (int) $pad['id']);
+        throw new MbTodoConflict(null, 0, $n < 1 || $n > $hi, $hi);
     }
     $id = (int) $who['id'];
     $mayRemove = $id === (int) $t['created_by'] || $id === (int) $pad['owner_id'] || (($pad['visibility'] ?? 'private') === 'public' && !empty($who['is_admin']));
@@ -310,6 +315,14 @@ function mb_todo_remove(PDO $pdo, array $pad, array $who, int $n): array
     mb_audit($pdo, $id, 'todo.remove', 'pad:' . $pad['id'], "#$n");
     mb_pad_event($pdo, $pad, $id, '@' . $who['handle'] . " removed to-do #$n: " . mb_todo_excerpt($t['details']));
     return $t;
+}
+
+/** The highest number this pad has given a to-do (removed ones included), or 0 if none. */
+function mb_todo_highest(PDO $pdo, int $padId): int
+{
+    $q = $pdo->prepare('SELECT next_todo - 1 FROM pads WHERE id = ?');
+    $q->execute([$padId]);
+    return max(0, (int) $q->fetchColumn());
 }
 
 /** A to-do as the viewer and tools see it. */

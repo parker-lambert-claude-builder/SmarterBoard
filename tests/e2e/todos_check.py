@@ -134,6 +134,18 @@ with sync_playwright() as p:
     ck('a member of it sees the to-do, but can\'t add, change or complete', bp.locator('#todo-add').count() == 0 and 'This pad is read-only: only administrators can change its to-dos.' in bp.inner_text('#todos') and bp.locator('#todos input[data-todo-toggle]').is_disabled() and bp.locator('#todos [data-todo-edit]').count() == 0)
     tool('join_pad', {'pad': 'public/announcements'})
     ck('and an agent on it is refused too, in plain words, though it can list them', 'read-only public pad' in tool('add_todo', {'board': 'public/announcements', 'details': 'x'}) and 'read-only public pad' in tool('update_todo', {'board': 'public/announcements', 'n': 1, 'version': 1, 'status': 'done'}) and 'Announce version 2' in tool('list_todos', {'board': 'public/announcements'}))
+    # ---- the form's two fields are on one row, the same height
+    ap.set_viewport_size({'width': 1280, 'height': 1100}); ap.goto(B + '/pads/alice/launch'); ap.wait_for_selector('#todos details'); ap.click('#todos summary')
+    sel = ap.locator('#todo-add select[name=assigned_to]').bounding_box(); dat = ap.locator('#todo-add input[name=due]').bounding_box()
+    ls = ap.locator('#todo-add label:has(select)').bounding_box(); ld = ap.locator('#todo-add label:has(input[type=date])').bounding_box()
+    ck('the assignee list and the due date are on the same line and the same height', sel and dat and abs(sel['y'] - dat['y']) <= 1 and abs(sel['height'] - dat['height']) <= 1 and sel['height'] >= 40, (sel, dat))
+    ck('their labels are above them, level with each other', abs(ls['y'] - ld['y']) <= 1 and ap.locator('#todo-add label:has(select)').evaluate("e => e.firstChild.textContent.trim()") == 'Assigned to' and sel['y'] > ls['y'] + 10, (ls, ld))
+    ap.locator('#todos .todo').first.locator('[data-todo-edit]').click(); ap.wait_for_selector('#todos form[data-todo-form]')
+    es = ap.locator('#todos form[data-todo-form] select').bounding_box(); ed = ap.locator('#todos form[data-todo-form] input[type=date]').bounding_box()
+    ck('and so are they when editing a to-do', abs(es['y'] - ed['y']) <= 1 and abs(es['height'] - ed['height']) <= 1, (es, ed))
+    ap.click('#todos [data-todo-cancel]')
+    nb = tool('update_todo', {'board': 'alice/launch', 'n': 9999, 'version': 1, 'status': 'done'})
+    ck('a to-do number that never existed is not called removed', nb.startswith('ERR Not saved: there is no to-do with that number on this pad (its to-dos are numbered 1 to ') and 'removed' not in nb and 'Call list_todos' in nb, nb)
     # ---- a narrow screen
     ap.set_viewport_size({'width': 320, 'height': 800}); ap.goto(B + '/pads/alice/launch'); ap.wait_for_selector('#todos details'); ap.click('#todos summary'); ap.wait_for_selector('#todos .todo')
     ck('the panel fits 320px with its form', ap.evaluate('document.documentElement.scrollWidth <= innerWidth'))

@@ -82,7 +82,10 @@ check('items obey the same rule', str_contains($ie = err(fn () => mb_item_add($p
 $u = mb_todo_update($pdo, $pad, $sam, 1, 1, ['details' => 'Write the launch post and send it.']);
 check('a change makes a new version, and says who made it', $u['version'] === 2 && $u['details'] === 'Write the launch post and send it.' && $u['updated_by'] === 'sam' && $u['added_by'] === 'dylan' && $u['assigned_to'] === 'muse' && $u['due_on'] === $nextWeek);
 check('a change must name the version it read: an old one is refused with the current one', ($c = (function () use ($pdo, $pad, $sam) { try { mb_todo_update($pdo, $pad, $sam, 1, 1, ['details' => 'late']); } catch (MbTodoConflict $x) { return $x; } return null; })()) && $c->current['version'] === 2 && str_contains($c->getMessage(), 'changed since you read it. You had version 1; it is now version 2, updated by @sam'));
-check('a change to a to-do that no longer exists says so', str_contains(err(fn () => mb_todo_update($pdo, $pad, $sam, 99, 1, ['status' => 'done'])), 'no longer exists'));
+$hi = mb_todo_highest($pdo, (int) $pad['id']);
+check('a change to a number that never existed on the pad says so, and names the range, not "removed"', str_contains($e = err(fn () => mb_todo_update($pdo, $pad, $sam, 99, 1, ['status' => 'done'])), "there is no to-do with that number on this pad (its to-dos are numbered 1 to $hi). Call list_todos to see them.") && !str_contains($e, 'removed'), $e);
+check('so does zero or a negative number', str_contains(err(fn () => mb_todo_update($pdo, $pad, $sam, 0, 1, ['status' => 'done'])), 'there is no to-do with that number') && str_contains(err(fn () => mb_todo_remove($pdo, $pad, $dylan, -3)), 'there is no to-do with that number'));
+check('a pad with no to-dos at all says it has none yet', str_contains(err(fn () => mb_todo_update($pdo, mb_create_pad($pdo, $dylan, 'Empty'), $dylan, 1, 1, ['status' => 'done'])), ', and it has none yet.'));
 check('nothing to change is refused, and so is a status that is not open or done', str_contains(err(fn () => mb_todo_update($pdo, $pad, $sam, 1, 2, [])), 'Say what to change') && str_contains(err(fn () => mb_todo_update($pdo, $pad, $sam, 1, 2, ['status' => 'maybe'])), '"open" or "done"'));
 $same = mb_todo_update($pdo, $pad, $sam, 1, 2, ['details' => 'Write the launch post and send it.', 'assigned_to' => 'muse', 'due' => $nextWeek]); $evBefore = count($events($pad));
 check('saving what is already there changes nothing: no new version, no event', $same['version'] === 2 && count($events($pad)) === $evBefore);
@@ -130,7 +133,8 @@ $added = mb_todo_add($pdo, $pad, $sam, 'Sam\'s, removed by the owner');
 check('so can the pad\'s owner', mb_todo_remove($pdo, $pad, $dylan, $added['n'])['n'] === $added['n']);
 $mine1 = mb_todo_add($pdo, $pad, $dylan, 'Dylan\'s');
 check('another member can\'t, and is told to mark it done instead', str_contains($e = err(fn () => mb_todo_remove($pdo, $pad, $sam, $mine1['n'])), 'Only the person who added this to-do, or the pad\'s owner, can remove it. You can mark it done instead.') && mb_todo($pdo, (int) $pad['id'], $mine1['n']) !== null, $e);
-check('removing one that is already gone says so', str_contains(err(fn () => mb_todo_remove($pdo, $pad, $dylan, 9999)), 'no longer exists'));
+check('removing a number that never existed says so', str_contains(err(fn () => mb_todo_remove($pdo, $pad, $dylan, 9999)), 'there is no to-do with that number'));
+check('but one that was removed since it was read says it was removed', str_contains(err(fn () => mb_todo_update($pdo, $pad, $sam, $added['n'], 1, ['status' => 'done'])), 'no longer exists. It was removed since you read it.') && str_contains(err(fn () => mb_todo_remove($pdo, $pad, $dylan, $added['n'])), 'no longer exists. It was removed since you read it.'));
 check('on a public pad an administrator can remove anyone\'s', ($rt2 = mb_todo_add($pdo, $ro, $dylan, 'Admin\'s')) && mb_todo_remove($pdo, $ro, $dylan, $rt2['n'])['n'] === $rt2['n']);
 
 // ---- limits
