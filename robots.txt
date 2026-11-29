@@ -10,6 +10,7 @@ Disallow: /oauth/
 Disallow: /mcp/
 Disallow: /signin/
 Disallow: /signout/
+Disallow: /google/
 Disallow: /register/
 Disallow: /reset/
 Disallow: /setup/

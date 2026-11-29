@@ -160,7 +160,7 @@ const MB_OPERATOR = [
     'email'   => 'hello@parker-lambert.com',
     'law'     => 'Louisiana',
 ];
-const MB_LEGAL_UPDATED = '28 November 2026';
+const MB_LEGAL_UPDATED = '29 November 2026';
 /** The address people write to about Mashpad itself (the Terms and Privacy keep the operator's own, above). */
 const MB_SUPPORT_EMAIL = 'hello@mashpad.ai';
 /** Other properties of the same people, listed as the organisation's sameAs. */
