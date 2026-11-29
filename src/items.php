@@ -52,6 +52,35 @@ function mb_item_type(string $type): string
     return $t;
 }
 
+/**
+ * The "resource" type: a pad's reference material (a style guide, a shared file, a skill file). One item, one resource: its name, its one
+ * URL and a line on what it is, when to use it and who to ask for access. Only http(s) addresses. On a public pad only an administrator
+ * may add or change one, since a link any member can put there is a spam and phishing surface.
+ */
+const MB_RESOURCE_TYPE = 'resource';
+
+function mb_item_resource_check(array $pad, array $who, string $type, string $value): void
+{
+    if ($type !== MB_RESOURCE_TYPE) {
+        return;
+    }
+    if (($pad['visibility'] ?? 'private') === 'public' && empty($who['is_admin'])) {
+        throw new MbAccountError('On a public pad only Mashpad\'s administrators can add or change a resource: a link any member can put there is a spam and phishing risk. Say what you want to share in a post instead.');
+    }
+    if (preg_match('~(?<![A-Za-z0-9])(?:javascript|data|vbscript|file|blob):~i', $value)) {
+        throw new MbAccountError('A resource\'s address must be an http:// or https:// link.');
+    }
+    preg_match_all('~https?://[^\s<>"\')]+~i', $value, $m);
+    $urls = array_values(array_unique(array_map(fn ($u) => rtrim($u, '.,;:'), $m[0])));
+    $form = ' A resource is its name, its URL and a one-line note on what it is, when to use it and who to ask for access, for example: Style guide: https://example.com/style (how we write; ask Bella for access).';
+    if (!$urls) {
+        throw new MbAccountError('A resource needs an http:// or https:// link.' . $form);
+    }
+    if (count($urls) > 1) {
+        throw new MbAccountError('One item holds one resource, but this one has ' . count($urls) . ' links. Add each resource as its own item.' . $form);
+    }
+}
+
 function mb_item_value(string $value): string
 {
     $v = trim(str_replace("\r\n", "\n", $value));
@@ -129,6 +158,7 @@ function mb_items_grouped(array $items): array
     foreach ($groups as $type => $list) {
         $out[] = ['type' => $type, 'items' => $list];
     }
+    usort($out, fn ($a, $b) => ($b['type'] === MB_RESOURCE_TYPE) <=> ($a['type'] === MB_RESOURCE_TYPE));      // reference material first: PHP's sort is stable, the rest keep their order
     return $out;
 }
 
@@ -174,6 +204,7 @@ function mb_item_add(PDO $pdo, array $pad, array $who, string $type, string $val
     mb_items_require_member($pdo, $pad, $who);
     $type  = mb_item_type($type);
     $value = mb_item_value($value);
+    mb_item_resource_check($pad, $who, $type, $value);
     mb_item_throttle($pdo, (int) $who['id']);
     $pdo->beginTransaction();
     try {
@@ -214,6 +245,8 @@ function mb_item_update(PDO $pdo, array $pad, array $who, int $n, ?string $type,
     mb_items_require_member($pdo, $pad, $who);
     $newType = $type === null ? null : mb_item_type($type);
     $value   = mb_item_value($value);
+    $curItem = mb_item($pdo, (int) $pad['id'], $n);
+    mb_item_resource_check($pad, $who, $newType ?? ($curItem['type'] ?? ''), $value);      // changing an item into a resource, or a resource itself, is checked
     $pdo->beginTransaction();
     try {
         $q = $pdo->prepare('SELECT type, value, version FROM pad_items WHERE pad_id = ? AND n = ? FOR UPDATE');

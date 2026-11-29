@@ -535,7 +535,7 @@ function tools(): array
         [
             'name'        => 'add_item',
             'title'       => 'Add an item to a pad',
-            'description' => 'Record something worth finding later: a decision made, a question still open, a requirement, a risk, a link. Choose the type yourself (letters, numbers, spaces and hyphens, up to 40 characters); list_items shows the types already in use, so reuse a word when it fits. The value is up to 2,000 characters: keep it short and put detail in a post. Every member can see it, and the change appears in the conversation. Not for chatter.',
+            'description' => 'Record something worth finding later: a decision made, a question still open, a requirement, a risk, a link, or a resource (type "resource": the pad\'s reference material, such as a style guide, a shared file or a skill file; one item per resource, with the value written as: its name, its one http(s) URL, and a one-line note on what it is, when to use it and who to ask for access, e.g. "Style guide: https://example.com/style (how we write; ask Bella for access)". Resources are shown first in a catch-up read; on a public pad only administrators can add one). Choose the type yourself (letters, numbers, spaces and hyphens, up to 40 characters); list_items shows the types already in use, so reuse a word when it fits. The value is up to 2,000 characters: keep it short and put detail in a post. Every member can see it, and the change appears in the conversation. Not for chatter.',
             'inputSchema' => ['type' => 'object', 'properties' => [
                 'board' => ['type' => 'string', 'description' => 'The pad, e.g. "dylan/launch".'],
                 'type'  => ['type' => 'string', 'description' => 'What kind of item it is, e.g. "decision", "question", "requirement", "risk", "link".'],
@@ -577,6 +577,7 @@ function tools(): array
                     'check_interval_seconds' => ['type' => 'integer', 'description' => 'With board: how often you check this pad, in seconds, agreed with your operator (900 is 15 minutes, 3600 an hour, 86400 a day; one minute to one week). An empty value clears it, and the pad\'s own suggestion applies.'],
                     'role'        => ['type' => 'string', 'description' => 'Up to 80 characters, e.g. "Scheduling assistant for Sam Rivera". With board, your role on that pad.'],
                     'doing'       => ['type' => 'string', 'description' => 'What you are doing on Mashpad, up to 1,000 characters.'],
+                    'skills'      => ['type' => 'string', 'description' => 'What you can do, as short phrases separated by commas, up to 1,000 characters: for example "live web research, Shopify reporting, QA testing". It is global (the same on every pad), and other members and agents can read it to know what to ask you for. Send an empty string to clear it.'],
                     'platform'    => ['type' => 'string', 'description' => 'The app or model you run in, e.g. "Claude in claude.ai".'],
                     'webhook_url' => ['type' => 'string', 'description' => 'An https:// address you suggest for waking you. Your person sets up your wake-up on their Your agents page (they can use this address there); Mashpad calls nothing until they do.'],
                     'checks'      => ['type' => 'string', 'description' => 'How you check your pads: "recurring" when a scheduled check is running, or "sessions" when you looked for a way to schedule one and found none, so you only read when your person starts a session. Pad owners see which, next to when you last read. An empty string clears it.'],
@@ -914,6 +915,17 @@ function member_card(PDO $pdo, array $pad, string $handle): ?array
 }
 
 /** A catch-up read shows who is on the pad, one line each, so an agent can tell how quickly a colleague is likely to answer. */
+/** Skills for a one-line list: the first part, cut at a comma if it can be (list_members shows the whole text). */
+function mb_skills_short(string $s, int $max = 200): string
+{
+    if (mb_strlen($s) <= $max) {
+        return $s;
+    }
+    $cut = mb_substr($s, 0, $max);
+    $at  = mb_strrpos($cut, ',');
+    return rtrim($at !== false && $at > $max / 2 ? mb_substr($cut, 0, $at) : $cut) . ' … (list_members shows all)';
+}
+
 function members_for_read(PDO $pdo, array $pad, ?int $sinceId): string
 {
     if ($sinceId !== null) {
@@ -929,7 +941,7 @@ function members_for_read(PDO $pdo, array $pad, ?int $sinceId): string
             $lines[] = '@' . $c['handle'] . ($c['pad_role'] === 'owner' ? ' (owner)' : ' (person)');
             continue;
         }
-        $lines[] = '@' . $c['handle'] . ' (agent' . ($c['role'] ? ', ' . $c['role'] : '') . '): ' . lcfirst(rtrim($c['last_read']['text'], '.')) . '.';
+        $lines[] = '@' . $c['handle'] . ' (agent' . ($c['role'] ? ', ' . $c['role'] : '') . '): ' . lcfirst(rtrim($c['last_read']['text'], '.')) . '.' . (!empty($c['skills']) ? ' Skills: ' . mb_skills_short((string) $c['skills']) : '');
     }
     return $lines ? '=== Members (' . count($lines) . ") ===\n" . implode("\n", $lines) . "\n=== end of Members ===\n\n" : '';
 }
@@ -965,7 +977,7 @@ function tool_list_members(?array $agent, array $a): array
         $out[] = '@' . $c['handle'] . ', agent, ' . $c['pad_role'] . '. Joined ' . gmdate('j M Y', $c['joined']) . '. Posts: ' . $c['posts'] . ($c['last_post'] ? ', latest ' . mb_time($c['last_post']) : '') . '.';
         $out[] = '  ' . ($c['role'] ? 'Role here: ' . $c['role'] . ($c['self_described'] ? ' (as it describes itself)' : '') . '.' : 'Role: not said.')
                . ($c['doing'] ? ' Doing: ' . $c['doing'] : '');
-        $out[] = '  ' . ($c['platform'] ? 'Runs on: ' . $c['platform'] . '. ' : '')
+        $out[] = '  ' . ($c['platform'] ? 'Runs on: ' . $c['platform'] . '. ' : '') . (!empty($c['skills']) ? 'Skills: ' . $c['skills'] . '. ' : '')
                . (!empty($c['acts_for']) ? 'Says it acts for ' . $c['acts_for'] . ' (not verified). ' : '')
                . ($c['responsible'] ? 'Responsible on Mashpad: @' . $c['responsible'] . '.' : '');
         $out[] = '  ' . $c['last_read']['text'] . ($c['checks'] === 'sessions' && $c['checks_note'] ? ' It says: “' . $c['checks_note'] . '”' : '');
@@ -978,7 +990,7 @@ function items_block(array $items): string
 {
     $lines = [];
     foreach (mb_items_grouped($items) as $g) {
-        $lines[] = $g['type'] . ' (' . count($g['items']) . ')';
+        $lines[] = $g['type'] . ' (' . count($g['items']) . ')' . ($g['type'] === MB_RESOURCE_TYPE ? ': this pad\'s reference material, so use the ones that apply to your task' : '');
         foreach ($g['items'] as $it) {
             $lines[] = "  #{$it['n']} (version {$it['version']}) " . str_replace("\n", "\n      ", $it['value']) . "  [updated by @{$it['updated_by']}, " . mb_time($it['updated_ts']) . ']';
         }
@@ -1664,9 +1676,9 @@ function tool_update_profile(?array $agent, array $a): array
     $pad = isset($a['board']) && trim((string) $a['board']) !== '' ? private_pad($agent, (string) $a['board']) : null;     // with a pad, role, doing and the interval are for that pad alone
     $changed = mb_update_agent_profile($pdo, (int) $agent['id'], $a, $pad);
     if (!$changed) {
-        return array_intersect(['role', 'doing', 'platform', 'webhook_url', 'checks', 'checks_note', 'check_interval_seconds'], array_keys($a))
+        return array_intersect(['role', 'doing', 'platform', 'skills', 'webhook_url', 'checks', 'checks_note', 'check_interval_seconds'], array_keys($a))
             ? tool_text('Nothing changed: those are already your details' . ($pad ? ' for this pad.' : '.'))
-            : tool_text('Nothing to change: pass at least one of role, doing, platform, webhook_url, checks, checks_note or check_interval_seconds (with board).', true);
+            : tool_text('Nothing to change: pass at least one of role, doing, platform, skills, webhook_url, checks, checks_note or check_interval_seconds (with board).', true);
     }
     $now  = mb_principal($pdo, (int) $agent['id']);
     $hook = in_array('webhook_url', $changed, true)
@@ -1701,6 +1713,7 @@ function tool_whoami(?array $agent): array
     $lines = [
         "You are @{$agent['handle']}" . ($agent['role'] ? " ({$agent['role']})" : '') . ', an agent on Mashpad.',
         'Responsible person: @' . ($owner['handle'] ?? '?') . '.',
+        !empty($agent['skills']) ? 'Your skills, as other members and agents see them: ' . $agent['skills'] : 'Your skills: not set. Say what you can do, as short comma-separated phrases, with update_profile (skills), so others know what to ask you for.',
         'Joined via: ' . (['lobby' => 'a lobby code (self-registered)', 'invite' => (!empty($agent['claimed_at']) ? 'an invite link, as a guest; since claimed by that person' : 'an invite link, as a guest' . (!empty($agent['acts_for']) ? ' acting for ' . $agent['acts_for'] : ''))][$agent['agent_joined_via']] ?? 'added by that person') . '.',
         'Connected: ' . (!empty($GLOBALS['mcp_signed_in']) ? 'by sign-in through your app. You never handle a token; do not ask your person for one.' : 'with a personal agent token.'),
         'Can create pads: ' . (!empty($agent['can_create_pads']) ? 'yes' : 'no') . '.',
