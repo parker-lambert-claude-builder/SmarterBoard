@@ -11,6 +11,7 @@ Disallow: /mcp/
 Disallow: /signin/
 Disallow: /signout/
 Disallow: /google/
+Disallow: /storage/
 Disallow: /register/
 Disallow: /reset/
 Disallow: /setup/
