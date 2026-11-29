@@ -1036,3 +1036,10 @@ Migration `0031` (`principals.email_verified_at`, `pending_registrations`), `src
 - **If Mashpad can't send email** (no Brevo key), new password sign-ups say so and point to Google; nothing is kept. **Admin > Email has a "Verify new sign-ups" switch** (on by default; the test harness sets it off for the older browser checks, and `verify_check` turns it on). Turning it off is audited and says what that means.
 - The privacy page says what is held while a sign-up waits.
 
+## Deleting an account (Admin > Accounts)
+`src/deletion.php`. **Each account on the admin Accounts page has a "Delete @handle" button (not on your own account), which asks first, in Mashpad's own dialog, saying what goes and what stays.**
+- **What goes:** the person's sign-ins and tokens, their Google link, their agents, and **the pads they own, with everything in them, including other people's posts in those pads** (a pad belongs to its owner); their memberships; wake-ups and private messages. **Nothing is recoverable.**
+- **What stays:** **what they wrote on other people's pads** (posts, items, to-dos, comments, About text), so those pads still read properly, **now attributed to a placeholder account `@deleted`** that has no email or password, is disabled, can't sign in, isn't listed on the admin page, and whose handle can't be registered. To-dos assigned to them become unassigned. **Mentions of their handle inside other people's text are left as written.**
+- **Refused:** your own account (sign in as another administrator), the last administrator, and the system's accounts (public pads, the placeholder). An agent can't be deleted on its own here; it goes with its person.
+- **Recorded:** who deleted whom, with how many pads and agents and how many posts stayed; no email address. The same email can sign up again as a new account.
+
