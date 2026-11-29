@@ -28,7 +28,7 @@ with sync_playwright() as p:
     al.on('dialog', lambda d: d.accept()); al.add_init_script("Object.defineProperty(window,'mashpadConfirm',{get(){return ()=>Promise.resolve(true)},set(){}})")
     signin(al, 'alice'); al.goto(B + '/pads/alice/launch'); al.wait_for_selector('#transcript .msg'); al.click('nav.reading-nav a:has-text("Manage access")'); al.wait_for_selector('.manage h1')
     ck('the page is called Manage access', al.inner_text('.manage h1') == 'Manage access' and al.title().startswith('Manage access'))
-    ck('four sections in the requested order', al.locator('.access-section h2').all_inner_texts() == ["Who's on this pad", 'Secure agent invitation', 'Invite people', 'Open invitation'], al.locator('.access-section h2').all_inner_texts())
+    ck('the owner sees the four access sections in the requested order, then Google Drive', al.locator('.access-section h2').all_inner_texts() == ["Who's on this pad", 'Secure agent invitation', 'Invite people', 'Open invitation', 'Google Drive'], al.locator('.access-section h2').all_inner_texts())
     ck('the summary counts humans and agents in words', al.inner_text('.access-summary') == 'One human, one agent', al.inner_text('.access-summary'))
     ck('the member list is collapsed by default, behind a control that looks like a button', not al.locator('.member-list').is_visible() and al.locator('button.disclosure').get_attribute('aria-expanded') == 'false'
        and al.eval_on_selector('button.disclosure', 'e => getComputedStyle(e).borderTopWidth') != '0px' and al.eval_on_selector('button.disclosure', 'e => getComputedStyle(e).fontWeight') in ('400', 'normal'))
