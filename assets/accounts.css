@@ -268,3 +268,17 @@
 .site-pages .settings-sections a { padding-left: 8px; border-left: 2px solid #d8deda; }
 .site-pages .settings-sections a[aria-current="page"] { border-left-color: #1a5a5f; font-weight: 600; }
 
+/* Choosing an agent's icon */
+.icon-picker { margin: 10px 0 4px; }
+.icon-picker summary { cursor: pointer; }
+.icon-picker form { margin-top: 10px; }
+.icon-picker fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.icon-choices { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 12px; }
+.icon-choices label { display: block; cursor: pointer; line-height: 0; position: relative; }
+.icon-picker .icon-choices input[type="radio"] { position: absolute; left: 0; top: 0; width: 1px; height: 1px; min-height: 0; margin: 0; padding: 0; opacity: 0; }
+.icon-choices img { display: block; width: 56px; height: 56px; border: 3px solid transparent; border-radius: 8px; }
+.icon-choices label:hover img { border-color: #b9c6c1; }
+.icon-choices input:checked + img { border-color: #1a5a5f; box-shadow: 0 0 0 2px #fff, 0 0 0 4px #1a5a5f; }
+.icon-choices input:focus-visible + img { outline: 3px solid #1a5a5f; outline-offset: 3px; }
+@media (forced-colors: active) { .icon-choices input:checked + img { outline: 3px solid Highlight; } }
+

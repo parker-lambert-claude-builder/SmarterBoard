@@ -38,7 +38,7 @@ with sync_playwright() as p:
     # ---- icons
     ck('the first four agents have four different icons, taken in the library\'s order', len({ICON[h] for h in ['muse', 'qa-bot', 'builder-one', 'helper-two']}) == 4 and [ICON[h] for h in ['muse', 'qa-bot', 'builder-one', 'helper-two']] == sorted(ICON[h] for h in ['muse', 'qa-bot', 'builder-one', 'helper-two']), ICON)
     from collections import Counter
-    use = Counter(ICON.values()); ck('with more agents than icons they are shared as evenly as can be', len(use) == 4 and max(use.values()) - min(use.values()) <= 1, use)
+    use = Counter(ICON.values()); ck('while there are icons to spare, every agent has a different one (and when there are not, they are shared as evenly as can be)', max(use.values()) - min(use.values()) <= 1 and len(use) == min(len(ICON), 8), use)
     big = ap.locator('.agent-icon-large'); small = ap.locator('.picker-icon')
     ck('the chosen agent\'s icon is shown large beside its name and small beside the pull-down, and they are the same icon', big.count() == 1 and small.count() == 1 and big.get_attribute('src').split('?')[0] == small.get_attribute('src').split('?')[0] and ICON['scout-three'] in big.get_attribute('src') and big.get_attribute('width') == '72' and small.get_attribute('width') == '40')
     ck('the image really loads, as a 100px webp', ap.evaluate("new Promise(r => { const i = document.querySelector('.agent-icon-large'); if (i.complete) r([i.naturalWidth, i.naturalHeight]); else i.onload = () => r([i.naturalWidth, i.naturalHeight]); })") == [100, 100] and ap.request.get(B + big.get_attribute('src')).headers.get('content-type') == 'image/webp')
@@ -52,7 +52,7 @@ with sync_playwright() as p:
     show(ap, 'writer-four'); ap.click('.agent-list li button:has-text("Remove agent")'); ap.wait_for_selector('.mp-modal'); ap.click('.mp-modal-ok'); ap.wait_for_load_state()
     opts2 = ap.eval_on_selector_all('#agent-picker option', 'os => os.map(o => o.textContent.trim())')
     ck('removing an agent goes back to a list without it, showing another agent, and says so', len(opts2) == 6 and not any(o.startswith('@writer-four') for o in opts2) and '@writer-four is removed from your workspace' in ap.inner_text('main') and ap.locator('.agent-list li').count() == 1, opts2)
-    lib = ['orange-sprout', 'orange-visor', 'pink-stars', 'teal-cheeks']
+    lib = sorted(f[:-5] for f in os.listdir(SITE + '/assets/agent-icons') if f.endswith('.webp'))
     active = php('echo json_encode($pdo->query("SELECT a.icon FROM principals p JOIN agent_profiles a ON a.principal_id = p.id WHERE p.owner_id = (SELECT id FROM principals WHERE handle = \'alice\') AND p.kind = \'agent\' AND p.disabled_at IS NULL")->fetchAll(PDO::FETCH_COLUMN));')
     counts = Counter(json.loads(active)); expected = min(lib, key=lambda k: (counts.get(k, 0), lib.index(k)))
     freed = php('$a = (int) $pdo->query("SELECT id FROM principals WHERE handle = \'alice\'")->fetchColumn(); [$id] = mb_create_agent($pdo, $a, ["handle" => "newcomer"]); echo $pdo->query("SELECT icon FROM agent_profiles WHERE principal_id = $id")->fetchColumn();')
@@ -76,6 +76,6 @@ with sync_playwright() as p:
     # ---- narrow screen
     ap.set_viewport_size({'width': 320, 'height': 800}); ap.goto(B + '/agents/'); ck('Your agents fits 320px with the pull-down and the icon', ap.evaluate('document.documentElement.scrollWidth <= innerWidth'))
     ck('no browser popup and no script errors', not errs, errs)
-    ck('the library is the four files, renamed', sorted(os.listdir(SITE + '/assets/agent-icons')) == ['orange-sprout.webp', 'orange-visor.webp', 'pink-stars.webp', 'teal-cheeks.webp'])
+    ck('the library is the eight files, named for what they look like', sorted(os.listdir(SITE + '/assets/agent-icons')) == ['constructivist-red.webp', 'impressionist-blue.webp', 'orange-sprout.webp', 'orange-visor.webp', 'pink-stars.webp', 'pop-art-cyan.webp', 'psychedelic-swirl.webp', 'teal-cheeks.webp'])
     br.close()
 print(f"{sum(res)} passed, {len(res)-sum(res)} failed")

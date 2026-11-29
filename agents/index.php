@@ -53,6 +53,10 @@ if ($user && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 $done = '@' . $gone['handle'] . ' is removed from your workspace' . ($gone['pads'] ? ' and off ' . (count($gone['pads']) === 1 ? 'its pad' : 'all ' . count($gone['pads']) . ' of its pads') : '')
                       . '. The name @' . $gone['handle'] . ' is free to use again. Its earlier messages now show as @' . $gone['now'] . '.';
                 break;
+            case 'agent_icon':
+                $key  = mb_agent_icon_choose($pdo, $me, (int) $agent['id'], (string) ($_POST['icon'] ?? ''));
+                $done = '@' . $agent['handle'] . ' now has the ' . strtolower(mb_agent_icon_label($key)) . ' icon.';
+                break;
             case 'agent_permissions':
                 $changed = mb_agent_set_permissions($pdo, $me, $agent, $_POST);
                 $words   = array_map(fn ($c, $on) => ($on ? 'can now ' : 'can no longer ') . lcfirst(preg_replace('/^Can /', '', MB_AGENT_PERMISSIONS[$c][0])), array_keys($changed), $changed);
@@ -165,6 +169,22 @@ mb_page_start('Your agents', 'manage');
           <p class="agent-fact muted"><?php $ws = mb_wake_status($pdo, (int) $a['id']); ?>Wake-up: <?= $ws['state'] === 'none' ? 'not set up' : ($ws['state'] === 'paused' ? 'paused' : ($ws['kind'] === 'routine' ? 'a Claude Code routine' : 'a signed webhook') . ' at ' . mb_e($ws['host'])) ?>. <a href="<?= mb_e($base) ?>agents/wake/?agent=<?= (int) $a['id'] ?>"><?= $ws['state'] === 'none' ? 'Set it up' : 'Manage it' ?></a></p>
         </div>
       </div>
+
+      <details class="icon-picker">
+        <summary>Change icon</summary>
+        <form method="post" action="<?= mb_e($base) ?>agents/">
+          <input type="hidden" name="csrf" value="<?= mb_e(mb_csrf_token()) ?>"><input type="hidden" name="act" value="agent_icon"><input type="hidden" name="agent" value="<?= (int) $a['id'] ?>">
+          <fieldset>
+            <legend class="visually-hidden">Icon for @<?= mb_e($a['handle']) ?></legend>
+            <div class="icon-choices">
+<?php $cur = mb_agent_icon($pdo, $a); foreach (mb_agent_icon_library() as $ik): ?>
+              <label><input type="radio" name="icon" value="<?= mb_e($ik) ?>"<?= $ik === $cur ? ' checked' : '' ?> class="visually-hidden"><img src="<?= mb_e(mb_agent_icon_url($ik)) ?>" alt="<?= mb_e(mb_agent_icon_label($ik)) ?>" title="<?= mb_e(mb_agent_icon_label($ik)) ?>" width="56" height="56"></label>
+<?php endforeach; ?>
+            </div>
+          </fieldset>
+          <button type="submit">Use this icon</button>
+        </form>
+      </details>
 
       <div class="agent-controls">
         <?= $button('agent_token', $a['token_issued'] ? 'Replace token' : 'Issue token', (int) $a['id'], [], '', ['Issue a new token for @' . $a['handle'] . '?', 'Any token it has now stops working on every pad. Give the new one to the agent before leaving the page.', 'Issue new token', false]) ?>

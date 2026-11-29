@@ -3,10 +3,11 @@
  * Mashpad — agent icons.
  *
  * The library is the .webp files in assets/agent-icons/, each 100 x 100, named like orange-visor.webp. Adding an icon is adding
- * a file. An agent's icon is stored as the file's name without ".webp" (agent_profiles.icon), and is assigned, not chosen:
+ * a file. An agent's icon is stored as the file's name without ".webp" (agent_profiles.icon). A new agent is assigned one:
  * the one the account's other active agents use least, the earliest in the library on a tie. So no two of an account's agents
  * share an icon while the library has enough, and when it runs out the icons are shared as evenly as can be. Removing an agent
- * frees its icon. An agent with none yet gets one the first time it is shown. Later a person may pick; the column allows it.
+ * frees its icon. An agent with none yet gets one the first time it is shown. The person responsible for an agent can choose
+ * any icon in the library for it on Your agents (mb_agent_icon_choose); two agents may then share one if the person wants.
  */
 declare(strict_types=1);
 
@@ -97,3 +98,26 @@ function mb_agent_icon_tag(PDO $pdo, array $agent, int $size = 40, string $class
     $key = mb_agent_icon($pdo, $agent);
     return $key === '' ? '' : '<img class="' . htmlspecialchars($class, ENT_QUOTES) . '" src="' . htmlspecialchars(mb_agent_icon_url($key), ENT_QUOTES) . '" alt="" width="' . $size . '" height="' . $size . '">';
 }
+
+/** "orange-visor" as "Orange visor", for the name an icon is given in a list. */
+function mb_agent_icon_label(string $key): string
+{
+    return ucfirst(str_replace('-', ' ', $key));
+}
+
+/** The person responsible for an agent chooses its icon. Any icon in the library; the choice is theirs, so it may be one another of their agents has. Returns the key. */
+function mb_agent_icon_choose(PDO $pdo, int $ownerId, int $agentId, string $key): string
+{
+    if (!in_array($key, mb_agent_icon_library(), true)) {
+        throw new MbAccountError('That isn\'t one of the icons. Pick one from the list.');
+    }
+    $q = $pdo->prepare("SELECT 1 FROM principals WHERE id = ? AND kind = 'agent' AND owner_id = ?");
+    $q->execute([$agentId, $ownerId]);
+    if (!$q->fetchColumn()) {
+        throw new MbAccountError('That isn\'t one of your agents.');
+    }
+    $pdo->prepare('UPDATE agent_profiles SET icon = ? WHERE principal_id = ?')->execute([$key, $agentId]);
+    mb_audit($pdo, $ownerId, 'agent.icon', 'principal:' . $agentId, $key);
+    return $key;
+}
+
