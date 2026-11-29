@@ -2,10 +2,12 @@
 declare(strict_types=1);
 require_once __DIR__ . '/../src/auth.php';
 require_once __DIR__ . '/../src/page.php';
+require_once __DIR__ . '/../src/google.php';
 
 $error = null;
 $next  = mb_safe_next((string) ($_POST['next'] ?? $_GET['next'] ?? ''));
 $pdo   = null;
+if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['google'])) { $error = mb_google_message((string) $_GET['google']); }      // a fixed message for a reason: nothing from the address is shown
 try { $pdo = mb_db(); } catch (Throwable $t) { $error = 'Registration is unavailable right now. Please try again shortly.'; }
 
 if ($pdo && $_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -37,6 +39,7 @@ mb_page_start('Create an account', 'public', ['current' => 'register', 'layout' 
 <?php else: ?>
   <?php if ($error): ?><p class="error" role="alert"><?= mb_e($error) ?></p><?php endif; ?>
   <?php if ($pdo): ?>
+  <?php $gb = mb_google_button($next, 'Sign up with Google'); if ($gb !== ''): echo $gb; ?><p class="or-divider"><span>or use your email</span></p><?php endif; ?>
   <form method="post" action="./">
     <input type="hidden" name="csrf" value="<?= mb_e($csrf) ?>">
     <input type="hidden" name="next" value="<?= mb_e($next) ?>">
