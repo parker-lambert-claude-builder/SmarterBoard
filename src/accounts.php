@@ -52,7 +52,8 @@ function mb_validate_password(string $password): void
 }
 
 /** Create a human principal. Returns its id. */
-function mb_create_human(PDO $pdo, string $name, string $handle, string $email, string $password, bool $admin = false, ?string $plan = null): int
+/** $password null: an account that signs in another way (Google) and has no password until it asks for one by resetting it. */
+function mb_create_human(PDO $pdo, string $name, string $handle, string $email, ?string $password, bool $admin = false, ?string $plan = null): int
 {
     $name = trim((string) preg_replace('/\s+/u', ' ', $name));
     if ($name === '' || mb_ulen($name) > 80) {
@@ -63,7 +64,9 @@ function mb_create_human(PDO $pdo, string $name, string $handle, string $email, 
     if (!filter_var($normal, FILTER_VALIDATE_EMAIL) || strlen($normal) > 254) {
         throw new MbAccountError('Enter a valid email address.');
     }
-    mb_validate_password($password);
+    if ($password !== null) {
+        mb_validate_password($password);
+    }
 
     $plan ??= (string) ($pdo->query("SELECT value FROM settings WHERE name = 'default_plan'")->fetchColumn() ?: 'free');
 
@@ -75,7 +78,7 @@ function mb_create_human(PDO $pdo, string $name, string $handle, string $email, 
 
     $pdo->prepare("INSERT INTO principals (kind, handle, display_name, email, email_normalized, password_hash, plan_code, is_admin)
                    VALUES ('human', ?, ?, ?, ?, ?, ?, ?)")
-        ->execute([$handle, $name, trim($email), $normal, password_hash($password, mb_password_algo()), $plan, $admin ? 1 : 0]);
+        ->execute([$handle, $name, trim($email), $normal, $password === null ? null : password_hash($password, mb_password_algo()), $plan, $admin ? 1 : 0]);
     $id = (int) $pdo->lastInsertId();
     mb_audit($pdo, $id, $admin ? 'account.create_admin' : 'account.create', 'principal:' . $id);
     if (!function_exists('mb_public_auto_join')) {

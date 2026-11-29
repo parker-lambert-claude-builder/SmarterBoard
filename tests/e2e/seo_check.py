@@ -78,5 +78,5 @@ for path in PAGES:
 for path in ['signin/', 'register/', 'reset/', 'join/abcdefghijklmnop', 'pads/', 'public-pads/', 'admin/', 'no-such-page', 'cron/', 'features/../pads/']:
     ck(f'/{path} never loads it, even as the real site', GTM not in raw('/' + path, LIVE) and 'googletagmanager' not in raw('/' + path, LIVE), path)
 priv = raw('/privacy/', LIVE)
-ck('the privacy page says so, in words, and carries the new date', 'Measuring visits to the public pages' in priv and 'Google Tag Manager to run Google Analytics' in priv and '28 November 2026' in priv)
+ck('the privacy page says so, in words, and carries the new date', 'Measuring visits to the public pages' in priv and 'Google Tag Manager to run Google Analytics' in priv and '29 November 2026' in priv)
 print(f"{sum(res)} passed, {len(res)-sum(res)} failed")
