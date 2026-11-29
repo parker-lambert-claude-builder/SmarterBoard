@@ -16,6 +16,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/mail.php';           // mb_http()
 require_once __DIR__ . '/page.php';           // mb_e(), for the button
+require_once __DIR__ . '/keys.php';           // the client ID and secret may be saved on Admin > Keys
 
 const MB_GOOGLE_AUTH_URL    = 'https://accounts.google.com/o/oauth2/v2/auth';
 const MB_GOOGLE_TOKEN_URL   = 'https://oauth2.googleapis.com/token';
@@ -49,6 +50,17 @@ function mb_google_config(): ?array
     $c      = $GLOBALS['mb_test_config'] ?? mb_config() ?? [];          // tests set $GLOBALS['mb_test_config']
     $id     = trim((string) ($c['google_client_id'] ?? ''));
     $secret = trim((string) ($c['google_client_secret'] ?? ''));
+    if ($id === '' || $secret === '') {                                  // what the file doesn't set may be saved on Admin > Keys (the file wins, field by field)
+        try {
+            $pdo = mb_db();
+            if ($pdo !== null) {
+                $id     = $id !== '' ? $id : trim((string) mb_key_get($pdo, 'google_client_id'));
+                $secret = $secret !== '' ? $secret : trim((string) mb_key_get($pdo, 'google_client_secret'));
+            }
+        } catch (Throwable $e) {
+            // no database: not set up
+        }
+    }
     if ($id === '' || $secret === '') {
         return null;
     }
