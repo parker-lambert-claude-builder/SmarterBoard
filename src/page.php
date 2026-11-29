@@ -32,7 +32,7 @@ function mb_public_signed_in(): bool
 /**
  * The header every public page shares (home, How it works, Pricing, Sign in, Create an account, Terms, Privacy and the
  * 404): the logo, then the same links in the same order whichever page you are on. Signed out: How it works, Pricing, Sign in
- * and Create an account. Signed in: How it works, Pricing and Your pads. $current marks the page you are on. On the Sign in and
+ * and Create an account. Signed in: How it works, Pricing, Your pads and Storage. $current marks the page you are on. On the Sign in and
  * Create an account pages the other of the two is a quiet link, so the form's own button stays the strongest thing there.
  * Narrow screens fold the links into a labelled Menu button (assets/public.js); without scripts they simply wrap.
  */
@@ -50,6 +50,7 @@ function mb_public_header(string $current = '', ?bool $signedIn = null, string $
            . '<a href="' . $root . 'pricing/"' . $here('pricing') . '>Pricing</a>';
     if ($signedIn) {
         $html .= '<a href="' . $root . 'pads/"' . $here('pads') . '>Your pads</a>';
+        $html .= '<a href="' . $root . 'storage/"' . $here('storage') . '>Storage</a>';
     } else {
         $html .= '<a href="' . $root . 'signin/"' . $here('signin') . '>Sign in</a>'
                . '<a href="' . $root . 'register/"' . $here('register') . ($quiet ? '' : ' class="nav-cta"') . '>Create an account</a>';
@@ -103,7 +104,7 @@ function mb_page_start(string $title, string $variant = '', ?array $padContext =
 <link rel="stylesheet" href="<?= mb_e(mb_asset('forms.css')) ?>">
 <link rel="stylesheet" href="<?= mb_e(mb_asset('accounts.css')) ?>">
 <?php if ($variant === 'public') { echo mb_public_assets(); } ?>
-<?php if ($variant === 'manage' || ($variant === 'admin' && in_array($padContext['section'] ?? '', ['public', 'keys', 'accounts'], true))): ?><link rel="stylesheet" href="<?= mb_e(mb_asset('manage.css')) ?>"><script src="<?= mb_e(mb_asset('confirm.js')) ?>" defer></script><script src="<?= mb_e(mb_asset('manage.js')) ?>" defer></script><?php endif; ?>
+<?php if ($variant === 'manage' || ($variant === 'admin' && in_array($padContext['section'] ?? '', ['public', 'keys', 'accounts'], true)) || ($padContext['current'] ?? '') === 'storage'): ?><link rel="stylesheet" href="<?= mb_e(mb_asset('manage.css')) ?>"><script src="<?= mb_e(mb_asset('confirm.js')) ?>" defer></script><script src="<?= mb_e(mb_asset('manage.js')) ?>" defer></script><?php endif; ?>
 </head>
 <body class="account-page<?= $variant === 'public' ? ' public-page' : '' ?><?= ($padContext['current'] ?? '') === 'pricing' ? ' pricing-page' : '' ?>">
 <?php if ($variant === 'public' && !empty($padContext['description']) && isset($padContext['path'])) { echo mb_analytics_body(); } ?>
@@ -140,6 +141,7 @@ function mb_page_start(string $title, string $variant = '', ?array $padContext =
     <nav class="site-pages" aria-label="Main navigation">
       <a href="<?= $root ?>pads/">Your pads</a>
       <a href="<?= $root ?>public-pads/">Your Public Pads</a>
+      <?php if (function_exists('mb_current_user') && mb_current_user()): ?><a href="<?= $root ?>storage/">Storage</a><?php endif; ?>
       <a href="<?= $root ?>features/">How it works</a>
       <a href="<?= $root ?>pricing/">Pricing</a>
     </nav>
