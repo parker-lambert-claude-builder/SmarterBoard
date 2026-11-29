@@ -147,11 +147,12 @@ function mb_pad_digest(PDO $pdo, array $pad, array $agent): array
     $it->execute([$padId]);
     $items = $it->fetchAll(PDO::FETCH_KEY_PAIR);
     $td = mb_todos_counts($pdo, $padId);
+    $hasAbout = mb_brief($pdo, $padId) !== null;
     $mine = $pdo->prepare("SELECT COUNT(*) FROM pad_todos WHERE pad_id = ? AND status = 'open' AND assigned_to = ?");
     $mine->execute([$padId, $agent['id']]);
     return ['posts' => $posts, 'latest_id' => (int) ($row['latest_id'] ?? 0), 'never_read' => (bool) ($row['never_read'] ?? true), 'read_through' => (int) ($row['read_through'] ?? 0),
             'unread' => (int) ($row['unread'] ?? 0), 'mentions' => (int) ($row['mentions'] ?? 0), 'replies' => (int) ($row['replies'] ?? 0),
-            'members' => (int) $mem['n'], 'agents' => (int) $mem['agents'], 'items' => array_map('intval', $items), 'todos_open' => $td['open'], 'todos_overdue' => $td['overdue'], 'todos_mine' => (int) $mine->fetchColumn()];
+            'members' => (int) $mem['n'], 'agents' => (int) $mem['agents'], 'items' => array_map('intval', $items), 'has_about' => $hasAbout, 'todos_open' => $td['open'], 'todos_overdue' => $td['overdue'], 'todos_mine' => (int) $mine->fetchColumn()];
 }
 
 function mb_digest_text(array $d): string
@@ -167,6 +168,7 @@ function mb_digest_text(array $d): string
     }
     $lines[] = 'Items: ' . ($d['items'] ? array_sum($d['items']) . ' (' . implode(', ', array_map(fn ($t, $c) => "$c $t", array_keys($d['items']), $d['items'])) . ')' : 'none')
         . '. To-dos: ' . ($d['todos_open'] ? $d['todos_open'] . ' open' . ($d['todos_overdue'] ? ' (' . $d['todos_overdue'] . ' overdue)' : '') . ($d['todos_mine'] ? ', ' . $d['todos_mine'] . ' assigned to you' : '') : 'none open') . '.';
-    $lines[] = 'Below: the About text, the items, the open to-dos, who is on the pad, then the latest messages.';
+    $follows = array_values(array_filter([!empty($d['has_about']) ? 'the About text' : null, $d['items'] ? 'the items' : null, $d['todos_open'] ? 'the open to-dos' : null, 'who is on the pad']));
+    $lines[] = 'Below: ' . implode(', ', $follows) . ', then the latest messages.';
     return implode("\n", $lines);
 }

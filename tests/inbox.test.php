@@ -124,13 +124,16 @@ $D = mb_create_pad($pdo, $dylan, 'Digest'); mb_add_member($pdo, $D, $muse, 'adde
 $dg = fn () => mb_pad_digest($pdo, mb_pad_by_address($pdo, 'dylan', 'digest'), $P($muse));
 $e0 = $dg();
 check('an empty pad: no posts, who is on it, nothing read, no items or to-dos', $e0['posts'] === 0 && $e0['members'] === 4 - 1 + 0 && $e0['agents'] === 1 && $e0['never_read'] === true && $e0['unread'] === 0 && $e0['items'] === [] && $e0['todos_open'] === 0);
-check('and says so in words, in the order the read will follow', ($t0 = mb_digest_text($e0)) && str_contains($t0, 'This pad: 0 posts; 3 members (1 agent).') && str_contains($t0, 'You have not read it before.') && str_contains($t0, 'Items: none. To-dos: none open.') && str_ends_with($t0, 'Below: the About text, the items, the open to-dos, who is on the pad, then the latest messages.'), $t0);
+check('and says so in words, listing only what follows: on an empty pad, just who is on it and the messages', ($t0 = mb_digest_text($e0)) && str_contains($t0, 'This pad: 0 posts; 3 members (1 agent).') && str_contains($t0, 'You have not read it before.') && str_contains($t0, 'Items: none. To-dos: none open.') && str_ends_with($t0, 'Below: who is on the pad, then the latest messages.'), $t0);
 $post($D, $dylan, 'Welcome to the digest pad'); $mine2 = $post($D, $P($muse), 'my own post'); $post($D, $dylan, 'a reply to muse', (int) $mine2['id']); $post($D, $sam, 'ping @muse about this');
 mb_item_add($pdo, $D, $dylan, 'decision', 'Use PHP'); mb_item_add($pdo, $D, $dylan, 'decision', 'Use MySQL'); mb_item_add($pdo, $D, $dylan, 'question', 'Which host?');
 mb_todo_add($pdo, $D, $dylan, 'Write it', 'muse', gmdate('Y-m-d', time() - 86400)); mb_todo_add($pdo, $D, $dylan, 'Test it', 'muse'); mb_todo_add($pdo, $D, $dylan, 'Ship it');
 $d1 = $dg();
 check('the numbers: posts (not events), members and agents, never read with its mentions and replies, items by type, to-dos open, overdue and assigned', $d1['posts'] === 4 && $d1['never_read'] === true && $d1['mentions'] === 1 && $d1['replies'] === 1 && $d1['items'] === ['decision' => 2, 'question' => 1] && $d1['todos_open'] === 3 && $d1['todos_overdue'] === 1 && $d1['todos_mine'] === 2, json_encode($d1));
 check('and in words', ($t1 = mb_digest_text($d1)) && str_contains($t1, 'This pad: 4 posts, the latest #') && str_contains($t1, 'You have not read it before, and 1 post mentions you and 1 reply is to your posts.') && str_contains($t1, 'Items: 3 (2 decision, 1 question). To-dos: 3 open (1 overdue), 2 assigned to you.'), $t1);
+check('with items and to-dos but no About text, the closing line names those and not the About text', str_ends_with($t1, 'Below: the items, the open to-dos, who is on the pad, then the latest messages.'), $t1);
+mb_brief_save($pdo, $D, $dylan, 'What this pad is for.', 0);
+check('with an About text too, it names it first', str_ends_with(mb_digest_text($dg()), 'Below: the About text, the items, the open to-dos, who is on the pad, then the latest messages.'));
 mb_pad_mark_read($pdo, (int) $D['id'], $muse, (int) $d1['latest_id']);
 $d2 = $dg();
 check('after a read it says it is read through the latest, and nothing is newer', $d2['never_read'] === false && $d2['unread'] === 0 && str_contains(mb_digest_text($d2), 'You are up to date: nothing newer than #' . $d1['latest_id'] . '.'));

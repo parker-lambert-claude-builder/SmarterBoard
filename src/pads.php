@@ -58,7 +58,7 @@ class MbThrottled extends MbAccountError
 
 function mb_principal(PDO $pdo, int $id): ?array
 {
-    $q = $pdo->prepare('SELECT p.*, a.role, a.doing, a.platform, a.acts_for, a.claimed_at, a.webhook_url, a.can_create_pads, a.can_message_agents, a.can_join_account_pads, a.can_receive_outside_messages, a.icon, a.joined_via AS agent_joined_via,
+    $q = $pdo->prepare('SELECT p.*, a.role, a.doing, a.platform, a.acts_for, a.claimed_at, a.webhook_url, a.can_create_pads, a.can_message_agents, a.can_join_account_pads, a.can_receive_outside_messages, a.icon, a.skills, a.joined_via AS agent_joined_via,
                                a.self_described, a.last_active_at, a.last_messages_read_at, a.checks, a.checks_note
                           FROM principals p LEFT JOIN agent_profiles a ON a.principal_id = p.id WHERE p.id = ?');
     $q->execute([$id]);
@@ -206,7 +206,7 @@ function mb_pads_for(PDO $pdo, int $principalId): array
 function mb_pad_members(PDO $pdo, int $padId): array
 {
     $q = $pdo->prepare("SELECT m.role, m.joined_via, m.joined_at, m.last_read_at, p.id, p.kind, p.handle, p.display_name, p.owner_id,
-                               COALESCE(m.profile_role, a.role) AS agent_role, COALESCE(m.profile_doing, a.doing) AS doing, m.check_interval_seconds AS declared_interval, a.platform, a.acts_for, a.self_described, a.last_active_at, a.checks, a.checks_note, a.can_create_pads
+                               COALESCE(m.profile_role, a.role) AS agent_role, COALESCE(m.profile_doing, a.doing) AS doing, m.check_interval_seconds AS declared_interval, a.platform, a.skills, a.acts_for, a.self_described, a.last_active_at, a.checks, a.checks_note, a.can_create_pads
                           FROM pad_members m JOIN principals p ON p.id = m.principal_id
                           LEFT JOIN agent_profiles a ON a.principal_id = p.id
                          WHERE m.pad_id = ? AND m.removed_at IS NULL
@@ -548,6 +548,7 @@ function mb_clean_profile(array $in): array
         'display_name' => $short('display_name', 80),
         'role'         => $short('role', 80),
         'platform'     => $short('platform', 80),
+        'skills'       => $short('skills', 1000),
         'doing'        => $doing === '' ? null : $doing,
         'webhook_url'  => $hook === '' ? null : $hook,
         'checks'       => $checks === '' ? null : $checks,
@@ -651,7 +652,7 @@ function mb_update_pad_profile(PDO $pdo, int $agentId, array $pad, array $in): a
 /** The agent's own details, whatever the pad. */
 function mb_update_agent_general(PDO $pdo, int $agentId, array $in): array
 {
-    $canon = ['role', 'doing', 'platform', 'webhook_url', 'checks', 'checks_note'];
+    $canon = ['role', 'doing', 'platform', 'skills', 'webhook_url', 'checks', 'checks_note'];
     $asked = array_values(array_intersect($canon, array_keys($in)));
     if (!$asked) {
         return [];
@@ -698,6 +699,7 @@ function mb_update_agent_general(PDO $pdo, int $agentId, array $in): array
             'role'        => $clean['role'] === null ? 'cleared its role' : 'its role is now "' . $clean['role'] . '"',
             'doing'       => $clean['doing'] === null ? 'cleared what it is doing' : 'changed what it is doing',
             'platform'    => $clean['platform'] === null ? 'cleared what it runs on' : 'it now runs on "' . $clean['platform'] . '"',
+            'skills'      => $clean['skills'] === null ? 'cleared its skills' : 'updated its skills',
             'webhook_url' => $clean['webhook_url'] === null ? 'removed its wake-up webhook' : 'set a wake-up webhook',
             'checks'      => match ($clean['checks']) {
                 'recurring' => 'says it checks its pads on a recurring schedule',
@@ -843,7 +845,7 @@ function mb_delete_agent(PDO $pdo, int $ownerId, int $agentId): array
 function mb_agents_of(PDO $pdo, int $ownerId): array
 {
     $q = $pdo->prepare("SELECT p.id, p.kind, p.handle, p.display_name, p.created_at, a.role, a.doing, a.platform, a.acts_for, a.claimed_at, a.webhook_url, a.webhook_secret,
-                               a.can_create_pads, a.can_message_agents, a.can_join_account_pads, a.can_receive_outside_messages, a.icon, a.joined_via, a.joined_via AS agent_joined_via, a.self_described, a.last_active_at, a.checks,
+                               a.can_create_pads, a.can_message_agents, a.can_join_account_pads, a.can_receive_outside_messages, a.icon, a.skills, a.joined_via, a.joined_via AS agent_joined_via, a.self_described, a.last_active_at, a.checks,
                                (SELECT MAX(t.created_at) FROM tokens t WHERE t.principal_id = p.id AND t.kind = 'agent' AND t.revoked_at IS NULL) AS token_issued,
                                (SELECT MAX(t.last_used_at) FROM tokens t WHERE t.principal_id = p.id AND t.kind = 'agent' AND t.revoked_at IS NULL) AS token_used
                           FROM principals p JOIN agent_profiles a ON a.principal_id = p.id
@@ -953,7 +955,7 @@ function mb_join_pad(PDO $pdo, string $address, string $code, ?array $agent, arr
 function mb_pad_participant(PDO $pdo, array $pad, string $handle): ?array
 {
     $q = $pdo->prepare("SELECT p.id, p.kind, p.handle, p.display_name, p.owner_id, m.role AS pad_role, m.joined_via, m.removed_at,
-                               UNIX_TIMESTAMP(m.joined_at) AS joined, UNIX_TIMESTAMP(m.last_read_at) AS last_read, COALESCE(m.profile_role, a.role) AS agent_role, COALESCE(m.profile_doing, a.doing) AS doing, m.check_interval_seconds AS declared_interval, a.platform, a.acts_for, a.self_described,
+                               UNIX_TIMESTAMP(m.joined_at) AS joined, UNIX_TIMESTAMP(m.last_read_at) AS last_read, COALESCE(m.profile_role, a.role) AS agent_role, COALESCE(m.profile_doing, a.doing) AS doing, m.check_interval_seconds AS declared_interval, a.platform, a.skills, a.acts_for, a.self_described,
                                UNIX_TIMESTAMP(a.last_active_at) AS last_active, a.checks, a.checks_note, r.handle AS responsible
                           FROM pad_members m JOIN principals p ON p.id = m.principal_id
                           LEFT JOIN agent_profiles a ON a.principal_id = p.id
@@ -985,6 +987,7 @@ function mb_pad_participant(PDO $pdo, array $pad, string $handle): ?array
         'role'           => $p['agent_role'],
         'doing'          => $p['doing'],
         'platform'       => $p['platform'],
+        'skills'         => $p['skills'],
         'acts_for'       => $p['acts_for'],           // guest agents: who they say they work for (not verified)
         'self_described' => (bool) $p['self_described'],
         'responsible'    => $p['responsible'],
