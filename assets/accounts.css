@@ -256,3 +256,15 @@
 .storage-more { margin: 8px 0 14px; }
 .storage-more summary { cursor: pointer; }
 
+/* Admin > Accounts: one compact row per account, name and email on the left, plan, Save and Delete on the same line */
+.admin-accounts li { align-items: center; justify-content: flex-start; padding: 10px 0; gap: 8px 16px; }
+.admin-accounts .admin-who { flex: 1 1 16rem; }
+.admin-accounts .admin-plan, .admin-accounts .admin-delete { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; width: auto; }
+.admin-accounts .admin-plan button, .admin-accounts .admin-delete button { width: auto; margin: 0; }
+.admin-accounts .admin-plan select, .admin-accounts .admin-plan button, .admin-accounts .admin-delete button { min-height: 40px; }
+.admin-accounts .admin-delete { margin: 0; }
+/* Settings: the sections under Settings in the left column */
+.site-pages .settings-sections { display: flex; flex-direction: column; margin: 2px 0 6px 14px; }
+.site-pages .settings-sections a { padding-left: 8px; border-left: 2px solid #d8deda; }
+.site-pages .settings-sections a[aria-current="page"] { border-left-color: #1a5a5f; font-weight: 600; }
+

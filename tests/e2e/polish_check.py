@@ -35,8 +35,9 @@ with sync_playwright() as p:
     pg.goto(B + '/pads/alice/does-not-exist'); pg.wait_for_selector('main .empty', timeout=15000); ck('and the viewer\'s back link', pg.locator('main a:has-text("Your pads")').count() >= 1 and pg.locator('main a:has-text("All pads")').count() == 0)
     # --- home page and sign-in page
     anon = br.new_context().new_page(); anon.goto(B + '/'); ck('home page, signed out: the header offers Sign in and Create an account', anon.locator('.masthead .site-nav a').all_inner_texts() == ['How it works', 'Pricing', 'Sign in', 'Create an account'] and anon.locator('.masthead .site-nav a:has-text("Sign in")').get_attribute('href') == '/signin/')
-    pg.goto(B + '/'); ck('home page, signed in: the header says Your pads and goes to the pads', pg.locator('.masthead .site-nav a').all_inner_texts() == ['How it works', 'Pricing', 'Your pads', 'Storage'] and pg.locator('.masthead .site-nav a:has-text("Your pads")').get_attribute('href') == '/pads/')
-    pg.click('.masthead .site-nav a:has-text("Your pads")'); pg.wait_for_url('**/pads/'); ck('and it works', True)
+    pg.goto(B + '/'); ck('signed in, the home page goes straight to Your pads', pg.url.endswith('/pads/'))
+    pg.goto(B + '/features/'); ck('signed in, the header on a public page says Your pads and Settings, and the logo goes to Your pads', pg.locator('.site-header .site-nav a').all_inner_texts() == ['How it works', 'Pricing', 'Your pads', 'Settings'] and pg.locator('.site-header .site-nav a:has-text("Your pads")').get_attribute('href') == '/pads/' and pg.locator('.site-header .brand').get_attribute('href') == '/pads/')
+    pg.click('.site-header .site-nav a:has-text("Your pads")'); pg.wait_for_url('**/pads/'); ck('and it works', True)
     anon.goto(B + '/signin/'); t = anon.inner_text('main'); ck('the sign-in page no longer says "Email reset is on its way", and keeps the working link', 'Email reset is on its way' not in t and 'site admin can reset' not in t and anon.locator('a:has-text("Forgot your password?")').count() == 1 and 'Create an account' in t)
     # --- reset: the email, the link, the page
     ck('the Brevo stand-in is running', len(mails()) == 0)

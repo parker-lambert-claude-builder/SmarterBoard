@@ -43,14 +43,14 @@ function mb_public_header(string $current = '', ?bool $signedIn = null, string $
     $here     = fn (string $key) => $current === $key ? ' aria-current="page"' : '';
     $quiet    = in_array($current, ['signin', 'register'], true);
     $html  = '<header class="site-header' . ($class !== '' ? ' ' . mb_e($class) : '') . '">'
-           . '<a class="brand" href="' . $root . '" aria-label="Mashpad home">Mashpad</a>'
+           . '<a class="brand" href="' . mb_e(mb_base_path() . ($signedIn ? 'pads/' : '')) . '" aria-label="' . ($signedIn ? 'Mashpad: your pads' : 'Mashpad home') . '">Mashpad</a>'
            . '<button type="button" class="menu-button" aria-expanded="false" aria-controls="site-nav" hidden>Menu</button>'
            . '<nav class="site-nav" id="site-nav" aria-label="Main navigation">'
            . '<a href="' . $root . 'features/"' . $here('features') . '>How it works</a>'
            . '<a href="' . $root . 'pricing/"' . $here('pricing') . '>Pricing</a>';
     if ($signedIn) {
         $html .= '<a href="' . $root . 'pads/"' . $here('pads') . '>Your pads</a>';
-        $html .= '<a href="' . $root . 'storage/"' . $here('storage') . '>Storage</a>';
+        $html .= '<a href="' . $root . 'settings/"' . $here('settings') . '>Settings</a>';
     } else {
         $html .= '<a href="' . $root . 'signin/"' . $here('signin') . '>Sign in</a>'
                . '<a href="' . $root . 'register/"' . $here('register') . ($quiet ? '' : ' class="nav-cta"') . '>Create an account</a>';
@@ -81,6 +81,14 @@ function mb_public_assets(): string
  * 'public' the shared public header and footer instead (then $padContext may say 'current', the page's key in the header,
  * and 'layout', one of 'form' (a centered form column), 'prose' (centered reading width), 'wide' (the whole container)).
  */
+/** Where the logo goes: Your pads for someone signed in, the home page for everyone else. */
+function mb_home_href(): string
+{
+    $signedIn = false;
+    try { $signedIn = function_exists('mb_current_user') && mb_current_user() !== null; } catch (Throwable $t) { /* shown as signed out */ }
+    return mb_base_path() . ($signedIn ? 'pads/' : '');
+}
+
 function mb_page_start(string $title, string $variant = '', ?array $padContext = null): void
 {
     $GLOBALS['mb_page_public'] = $variant === 'public';
@@ -117,7 +125,7 @@ function mb_page_start(string $title, string $variant = '', ?array $padContext =
 <div class="account-report<?= $variant === 'manage' ? ' manage-report' : '' ?>">
   <?php if (true): ?>
   <aside class="account-sidebar<?= in_array($variant, ['manage', 'admin'], true) ? ' manage-sidebar' : '' ?>" aria-label="Mashpad navigation">
-    <a class="brand" href="<?= $root ?>" aria-label="Mashpad home">Mashpad</a>
+    <a class="brand" href="<?= mb_e(mb_home_href()) ?>" aria-label="Mashpad">Mashpad</a>
     <?php if ($variant === 'manage' && $padContext): ?>
     <p class="side-title">Your pad</p>
     <a class="manage-pad-name" href="<?= mb_e($padContext['url']) ?>"><?= mb_e($padContext['name']) ?></a>
@@ -141,9 +149,12 @@ function mb_page_start(string $title, string $variant = '', ?array $padContext =
     <nav class="site-pages" aria-label="Main navigation">
       <a href="<?= $root ?>pads/">Your pads</a>
       <a href="<?= $root ?>public-pads/">Your Public Pads</a>
-      <?php if (function_exists('mb_current_user') && mb_current_user()): ?><a href="<?= $root ?>storage/">Storage</a><?php endif; ?>
       <a href="<?= $root ?>features/">How it works</a>
       <a href="<?= $root ?>pricing/">Pricing</a>
+      <?php if (function_exists('mb_current_user') && mb_current_user()): $sec = (string) ($padContext['settings'] ?? ''); ?>
+      <a href="<?= $root ?>settings/"<?= $sec !== '' ? ' aria-current="true"' : '' ?>>Settings</a>
+      <?php if ($sec !== ''): ?><span class="settings-sections" role="group" aria-label="Settings sections"><a href="<?= $root ?>email/"<?= $sec === 'email' ? ' aria-current="page"' : '' ?>>Email</a><a href="<?= $root ?>storage/"<?= $sec === 'storage' ? ' aria-current="page"' : '' ?>>Storage</a></span><?php endif; ?>
+      <?php endif; ?>
     </nav>
     <?php endif; ?>
   </aside>

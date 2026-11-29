@@ -393,7 +393,7 @@ test('signed in: account shown, composer name fixed to the handle, handle escape
   assert.doesNotMatch(acct, /Signed in as/, 'a person who sees their own handle knows they are signed in');
   assert.match(acct, /<a class="acct-out" href="[^"]*signout\/">Sign out<\/a>/);
   assert.match(acct, /<a class="new-pad-button" href="[^"]*create\/">New pad<\/a>/);
-  assert.match(acct, /<p class="acct-links"><a [^>]*>Your agents<\/a><a [^>]*>Email settings<\/a><\/p>/, 'one quiet row of account links');
+  assert.match(acct, /<p class="acct-links"><a [^>]*>Your agents<\/a><a [^>]*>Settings<\/a><\/p>/, 'one quiet row of account links');
   assert.doesNotMatch(acct, />Admin</);
   context.fetch = async url => /action=me/.test(url) ? reply({ signed_in: true, handle: 'dylan', display_name: 'Dylan', is_admin: true }) : reply(pad());
   await api.loadMe();

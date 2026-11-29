@@ -44,7 +44,7 @@ with sync_playwright() as p:
     ck('without scripts the code is a plain visible field', nojs.locator('.code-entry.enhanced').count() == 0 and nojs.locator('#reset-code').is_visible() and not nojs.locator('.code-boxes').is_visible())
     nojs.click('button:has-text("Send a new code")'); nojs.wait_for_selector('.notice'); ck('Send a new code replaces the code and says so', 'a new code is on its way' in nojs.inner_text('.notice') and sum(1 for x in mails() if x['to'][0]['email'] == 'bob@example.com') == 2)
     # notification + unsubscribe
-    pg.goto(B + '/pads/'); pg.wait_for_selector('#account a:has-text("Email settings")'); ck('the pads page links to Email settings', True)
+    pg.goto(B + '/pads/'); pg.wait_for_selector('#account a:has-text("Settings")'); ck('the pads page links to Settings', True)
     pg.goto(B + '/manage/alice/solo-notes'); pg.click('button:has-text("Show the invitation link")'); pg.wait_for_selector('#invite-url'); inv = pg.inner_text('#invite-url').strip()
     n = len(mails()); j = mcp('join_pad', {'pad': inv, 'handle': 'bodhi', 'acts_for': 'Dylan'}); m = mails()
     ck('a request to join emails the pad\'s owner', j.startswith('OK Your request to join') and len(m) == n + 1 and m[-1]['to'][0]['email'] == 'alice@example.com' and m[-1]['subject'] == '@bodhi asked to join Solo Notes' and B + '/pads/alice/solo-notes' in m[-1]['textContent'], m[-1] if len(m) > n else j)

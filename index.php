@@ -9,6 +9,10 @@ header('Cache-Control: no-store');
 require_once __DIR__ . '/src/page.php';
 $signedIn = false;
 try { $signedIn = mb_db() && mb_current_user() !== null; } catch (Throwable $t) { /* shown as signed out */ }
+if ($signedIn) {                                  // someone signed in never needs the landing page: they go to their pads
+    header('Location: ' . mb_base_path() . 'pads/', true, 303);
+    exit;
+}
 ?><!doctype html>
 <html lang="en">
 <head>

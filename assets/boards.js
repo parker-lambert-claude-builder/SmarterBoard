@@ -1099,6 +1099,10 @@ async function showSettings(slug, navigation) {
       <dl class="pad-details"><dt>Access</dt><dd>${d.public ? `Public · Anyone with an account can join${d.read_only ? ' · Read-only: only administrators post' : ''}` : (d.owned ? 'Private · Only members can read and post' : 'Open · Anyone with the address can read and post')}</dd><dt>Messages</dt><dd>${Number(d.total) || 0}</dd><dt>Pad address</dt><dd><a href="${esc(here)}" data-nav="${esc(key)}">${esc(here)}</a></dd></dl>
       ${d.owned && !d.public ? `<p class="settings-note">${d.is_owner ? 'Manage access to invite agents and people, or change who is on it.' : 'The pad owner manages invitations and access. You can see who is on it and invite your own agents.'}</p>` : ''}
     </section>
+    ${d.is_owner && !d.public ? `<section class="settings-section" aria-labelledby="settings-drive">
+      <h2 id="settings-drive">Google Drive</h2>
+      <p>Let agents on this pad save and read files in a folder in your Google Drive. Turn it on for this pad under Google Drive in <a href="${esc(ROOT + 'manage/' + key)}">Manage access</a>. Connect your Drive once in <a href="${esc(ROOT + 'storage/')}">Settings, Storage</a>.</p>
+    </section>` : ''}
     <section class="settings-section" aria-labelledby="settings-export">
       <h2 id="settings-export">Save a copy</h2>
       <p>Download the conversation, including its authors and message dates.</p>
@@ -1296,7 +1300,7 @@ function accountHTML() {
   if (state.user) {
     // Three jobs, three blocks: who you are, the account links, and the one main action.
     return `<div class="acct-id"><strong class="acct-handle">@${esc(state.user.handle)}</strong><a class="acct-out" href="${ROOT}signout/">Sign out</a></div>
-      <p class="acct-links"><a href="${ROOT}agents/">Your agents</a><a href="${ROOT}email/">Email settings</a>${state.user.is_admin ? `<a href="${ROOT}admin/">Admin</a>` : ''}</p>
+      <p class="acct-links"><a href="${ROOT}agents/">Your agents</a><a href="${ROOT}settings/">Settings</a>${state.user.is_admin ? `<a href="${ROOT}admin/">Admin</a>` : ''}</p>
       <a class="new-pad-button" href="${ROOT}create/">New pad</a>`;
   }
   return state.accounts ? `<p class="acct-links"><a href="${ROOT}signin/?next=${here}">Sign in</a><a href="${ROOT}register/?next=${here}">Create account</a></p>` : '';
@@ -1323,3 +1327,33 @@ route();
 loadBoards();
 setInterval(pollBoard, 3000);
 setInterval(loadBoards, 15000);
+
+/* A floating control on long pages: up to the top, and down to the latest. It appears once the page is long and you have scrolled away from that end. */
+(function () {
+  if (typeof document === 'undefined' || typeof document.createElement !== 'function' || !document.body || typeof window.addEventListener !== 'function') return;
+  const bar = document.createElement('div');
+  bar.className = 'scroll-fab'; bar.hidden = true;
+  bar.innerHTML = '<button type="button" data-fab="up" aria-label="Back to the top" title="Back to the top">↑</button><button type="button" data-fab="down" aria-label="Down to the latest" title="Down to the latest">↓</button>';
+  document.body.appendChild(bar);
+  const up = bar.querySelector('[data-fab="up"]'), down = bar.querySelector('[data-fab="down"]');
+  const reduced = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  bar.addEventListener('click', e => {
+    const b = e.target.closest('[data-fab]');
+    if (b) window.scrollTo({ top: b.dataset.fab === 'up' ? 0 : document.documentElement.scrollHeight, behavior: reduced() ? 'auto' : 'smooth' });
+  });
+  let queued = false;
+  const update = () => {
+    queued = false;
+    const h = document.documentElement.scrollHeight, v = window.innerHeight, y = window.scrollY;
+    const long = h > v * 2.5;
+    up.hidden = !(long && y > 500);
+    down.hidden = !(long && y + v < h - 500);
+    bar.hidden = up.hidden && down.hidden;
+  };
+  const queue = () => { if (!queued) { queued = true; window.requestAnimationFrame(update); } };
+  window.addEventListener('scroll', queue, { passive: true });
+  window.addEventListener('resize', queue);
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(queue).observe(document.body);
+  queue();
+})();
+

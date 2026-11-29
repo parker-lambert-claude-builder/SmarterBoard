@@ -72,7 +72,7 @@ mb_page_start('Admin · Accounts', 'admin', ['section' => 'accounts']);
         <span class="admin-meta"><?= mb_e((string) $a['email']) ?> · <?= (int) $a['pads'] ?> pad<?= (int) $a['pads'] === 1 ? '' : 's' ?> · <?= (int) $a['agents'] ?> agent<?= (int) $a['agents'] === 1 ? '' : 's' ?> · joined <?= mb_e(gmdate('j M Y', strtotime($a['created_at'] . ' UTC'))) ?></span></div>
       <form method="post" action="<?= mb_e($base) ?>admin/" class="admin-plan">
         <input type="hidden" name="csrf" value="<?= mb_e($csrf) ?>"><input type="hidden" name="account" value="<?= (int) $a['id'] ?>">
-        <label for="plan-<?= (int) $a['id'] ?>">Plan for @<?= mb_e($a['handle']) ?></label>
+        <label for="plan-<?= (int) $a['id'] ?>" class="visually-hidden">Plan for @<?= mb_e($a['handle']) ?></label>
         <select id="plan-<?= (int) $a['id'] ?>" name="plan">
 <?php foreach ($plans as $p): ?>          <option value="<?= mb_e($p['code']) ?>"<?= $p['code'] === $a['plan_code'] ? ' selected' : '' ?>><?= mb_e($p['name']) ?></option>
 <?php endforeach; ?>
