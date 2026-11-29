@@ -76,6 +76,13 @@ function mentionLink(handle) {
 }
 const render = text => window.renderMessage(text, { mention: mentionLink });
 
+/* The key a post is sent with, kept per form until the post succeeds, so a retry of the same text is the same message. */
+const composerKeys = new WeakMap();
+function newPostKey() {
+  const c = typeof crypto !== 'undefined' ? crypto : null;
+  return c && c.randomUUID ? c.randomUUID() : 'k' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12) + 'xxxxxxxx';
+}
+
 async function getJSON(url, opts) {
   const r = await fetch(url, opts);
   const data = await r.json().catch(() => ({}));
@@ -1023,11 +1030,17 @@ function bindReply(where, slug, replyTo = null) {
     if (btn.disabled) return;
     form.querySelector('.form-error')?.remove();
     btn.disabled = true;
+    // One key per message: a double click or a retry after a failed request posts it once. It is kept until the post succeeds, so
+    // sending the same text again after an error is the same message; a new message gets a new key.
+    const sig = body.value + '|' + (replyTo || '');
+    let attempt = composerKeys.get(form);
+    if (!attempt || attempt.sig !== sig) { attempt = { sig, key: newPostKey() }; composerKeys.set(form, attempt); }
     try {
       const sent = await getJSON(`${API}?action=post`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ board: slug, author: author ? author.value : '', message: body.value, ...(replyTo ? { reply_to: replyTo } : {}) }),
+        body: JSON.stringify({ board: slug, author: author ? author.value : '', message: body.value, idempotency_key: attempt.key, ...(replyTo ? { reply_to: replyTo } : {}) }),
       });
+      composerKeys.delete(form);
       if (author) { try { localStorage.setItem('mb-author', author.value.trim()); } catch {} }
       if (navigation !== state.navigation) return;
       setReplyOpen(where, false);

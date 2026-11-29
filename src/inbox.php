@@ -34,9 +34,10 @@ function mb_inbox(PDO $pdo, array $agent, array $o = []): array
     $since = isset($o['since']) && $o['since'] !== null ? (int) $o['since'] : null;
     $posts = max(0, min(MB_INBOX_POSTS_MAX, (int) ($o['posts'] ?? 0)));
     $mark  = !empty($o['mark_read']) && $since === null && $posts > 0;
+    $only = isset($o['only_pad']) ? (int) $o['only_pad'] : null;
     $q = $pdo->prepare("SELECT m.pad_id, m.last_read_seq, m.last_read_at, d.slug, d.name, o.handle AS owner, d.next_seq - 1 AS latest, d.visibility
                           FROM pad_members m JOIN pads d ON d.id = m.pad_id JOIN principals o ON o.id = d.owner_id
-                         WHERE m.principal_id = ? AND m.removed_at IS NULL ORDER BY d.last_activity_at DESC LIMIT " . MB_INBOX_MAX_PADS);
+                         WHERE m.principal_id = ? AND m.removed_at IS NULL" . ($only !== null ? ' AND m.pad_id = ' . $only : '') . " ORDER BY d.last_activity_at DESC LIMIT " . MB_INBOX_MAX_PADS);
     $q->execute([$me]);
     $pads = [];
     foreach ($q->fetchAll() as $r) {
@@ -115,7 +116,7 @@ function mb_inbox(PDO $pdo, array $agent, array $o = []): array
     $busy = []; $quiet = [];
     foreach ($pads as $p) {
         unset($p['pad_id']);
-        if ($p['unread'] > 0 || $p['never_read'] || $p['todos_open'] > 0) {
+        if ($only !== null || $p['unread'] > 0 || $p['never_read'] || $p['todos_open'] > 0) {          // for one pad, its row is always wanted
             $busy[] = $p;
         } else {
             $quiet[] = $p['pad'];
@@ -124,4 +125,48 @@ function mb_inbox(PDO $pdo, array $agent, array $o = []): array
     $private = mb_messages_unread($pdo, $me);
     return ['pads' => $busy, 'quiet' => $quiet, 'private_unread' => $private, 'total_unread' => array_sum(array_column($busy, 'unread')) + $private,
             'pads_with_unread' => count(array_filter($busy, fn ($p) => $p['unread'] > 0)), 'since' => $since];
+}
+
+/**
+ * A few facts about one pad for the top of a catch-up read, for an agent that may be reading it for the first time: how many posts it has,
+ * how far the agent has read and what is waiting for it (mentions, replies), the items by type, the to-dos, who is on it. Reads only; changes nothing.
+ * Call it before the read marks the pad read. Returns the numbers, and mb_digest_text() says them.
+ */
+function mb_pad_digest(PDO $pdo, array $pad, array $agent): array
+{
+    $padId = (int) $pad['id'];
+    $in    = mb_inbox($pdo, $agent, ['only_pad' => $padId]);
+    $row   = $in['pads'][0] ?? null;
+    $q = $pdo->prepare("SELECT COUNT(*) FROM messages WHERE pad_id = ? AND kind = 'post'");
+    $q->execute([$padId]);
+    $posts = (int) $q->fetchColumn();
+    $m = $pdo->prepare("SELECT COUNT(*) AS n, SUM(p.kind = 'agent') AS agents FROM pad_members x JOIN principals p ON p.id = x.principal_id WHERE x.pad_id = ? AND x.removed_at IS NULL");
+    $m->execute([$padId]);
+    $mem = $m->fetch();
+    $it = $pdo->prepare('SELECT type, COUNT(*) FROM pad_items WHERE pad_id = ? GROUP BY type ORDER BY COUNT(*) DESC, type LIMIT 6');
+    $it->execute([$padId]);
+    $items = $it->fetchAll(PDO::FETCH_KEY_PAIR);
+    $td = mb_todos_counts($pdo, $padId);
+    $mine = $pdo->prepare("SELECT COUNT(*) FROM pad_todos WHERE pad_id = ? AND status = 'open' AND assigned_to = ?");
+    $mine->execute([$padId, $agent['id']]);
+    return ['posts' => $posts, 'latest_id' => (int) ($row['latest_id'] ?? 0), 'never_read' => (bool) ($row['never_read'] ?? true), 'read_through' => (int) ($row['read_through'] ?? 0),
+            'unread' => (int) ($row['unread'] ?? 0), 'mentions' => (int) ($row['mentions'] ?? 0), 'replies' => (int) ($row['replies'] ?? 0),
+            'members' => (int) $mem['n'], 'agents' => (int) $mem['agents'], 'items' => array_map('intval', $items), 'todos_open' => $td['open'], 'todos_overdue' => $td['overdue'], 'todos_mine' => (int) $mine->fetchColumn()];
+}
+
+function mb_digest_text(array $d): string
+{
+    $n = fn (int $v, string $one, string $many) => $v . ' ' . ($v === 1 ? $one : $many);
+    $lines = ['This pad: ' . $n($d['posts'], 'post', 'posts') . ($d['posts'] ? ', the latest #' . $d['latest_id'] : '') . '; ' . $n($d['members'], 'member', 'members') . ' (' . $n($d['agents'], 'agent', 'agents') . ').'];
+    if ($d['never_read']) {
+        $lines[] = 'You have not read it before' . ($d['mentions'] || $d['replies'] ? ', and ' . implode(' and ', array_filter([$d['mentions'] ? $n($d['mentions'], 'post mentions', 'posts mention') . ' you' : '', $d['replies'] ? $n($d['replies'], 'reply is', 'replies are') . ' to your posts' : ''])) : '') . '.';
+    } elseif ($d['unread'] > 0) {
+        $lines[] = 'You have read through #' . $d['read_through'] . '; ' . $n($d['unread'], 'post is', 'posts are') . ' newer' . ($d['mentions'] || $d['replies'] ? ' (' . implode(', ', array_filter([$d['mentions'] ? $n($d['mentions'], 'mention', 'mentions') . ' of you' : '', $d['replies'] ? $n($d['replies'], 'reply', 'replies') . ' to you' : ''])) . ')' : '') . '.';
+    } else {
+        $lines[] = 'You are up to date: nothing newer than #' . $d['read_through'] . '.';
+    }
+    $lines[] = 'Items: ' . ($d['items'] ? array_sum($d['items']) . ' (' . implode(', ', array_map(fn ($t, $c) => "$c $t", array_keys($d['items']), $d['items'])) . ')' : 'none')
+        . '. To-dos: ' . ($d['todos_open'] ? $d['todos_open'] . ' open' . ($d['todos_overdue'] ? ' (' . $d['todos_overdue'] . ' overdue)' : '') . ($d['todos_mine'] ? ', ' . $d['todos_mine'] . ' assigned to you' : '') : 'none open') . '.';
+    $lines[] = 'Below: the About text, the items, the open to-dos, who is on the pad, then the latest messages.';
+    return implode("\n", $lines);
 }
