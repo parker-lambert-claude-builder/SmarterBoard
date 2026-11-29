@@ -194,10 +194,10 @@ function mb_google_complete(PDO $pdo, string $state, string $cookie, string $cod
             $e->clearCookie = false;
             throw $e;
         }
-        $q = $pdo->prepare("SELECT nonce, verifier, next_url, UNIX_TIMESTAMP(created_at) AS ts FROM google_auth WHERE token = ? AND kind = 'start'");
+        $q = $pdo->prepare("SELECT kind, principal_id, nonce, verifier, next_url, UNIX_TIMESTAMP(created_at) AS ts FROM google_auth WHERE token = ? AND kind IN ('start', 'drive')");
         $q->execute([$state]);
         $row = $q->fetch();
-        $pdo->prepare("DELETE FROM google_auth WHERE token = ? AND kind = 'start'")->execute([$state]);     // single use, whatever happens next
+        $pdo->prepare("DELETE FROM google_auth WHERE token = ? AND kind IN ('start', 'drive')")->execute([$state]);     // single use, whatever happens next
         if (!$row || time() - (int) $row['ts'] > MB_GOOGLE_START_TTL) {
             throw new MbGoogleError('expired', 'unknown or old state');
         }
@@ -215,7 +215,9 @@ function mb_google_complete(PDO $pdo, string $state, string $cookie, string $cod
         if ($r['status'] !== 200 || !is_array($j) || !is_string($j['id_token'] ?? null)) {
             throw new MbGoogleError('failed', 'token endpoint answered ' . $r['status']);
         }
-        return ['claims' => mb_google_claims($j['id_token'], $cfg['client_id'], (string) $row['nonce']), 'next' => (string) ($row['next_url'] ?? '')];
+        return ['claims' => mb_google_claims($j['id_token'], $cfg['client_id'], (string) $row['nonce']), 'next' => (string) ($row['next_url'] ?? ''), 'kind' => (string) $row['kind'],
+                'principal_id' => $row['principal_id'] !== null ? (int) $row['principal_id'] : null,
+                'tokens' => ['refresh_token' => is_string($j['refresh_token'] ?? null) ? $j['refresh_token'] : null, 'scope' => (string) ($j['scope'] ?? '')]];
     } catch (MbGoogleError $e) {
         if (!in_array($e->reason, ['denied'], true)) {
             mb_attempt($pdo, 'signin', null, false);

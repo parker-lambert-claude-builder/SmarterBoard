@@ -7,7 +7,7 @@ def ck(name, cond, detail=''):
 def signin(ctx, who):
     pg = ctx.new_page(); pg.goto(B + '/signin/'); pg.fill('input[name=email]', who + '@example.com'); pg.fill('input[name=password]', 'correct horse battery'); pg.click('button[type=submit]'); pg.wait_for_url('**/pads/'); return pg
 PUBLIC = [('home', '/', 'home'), ('How it works', '/features/', 'features'), ('Pricing', '/pricing/', 'pricing'), ('Sign in', '/signin/', 'signin'), ('Create an account', '/register/', 'register'), ('Terms', '/terms/', ''), ('Privacy', '/privacy/', ''), ('reset', '/reset/', ''), ('404', '/no-such-page/', '')]
-OUT = ['How it works', 'Pricing', 'Sign in', 'Create an account']; IN = ['How it works', 'Pricing', 'Your pads']
+OUT = ['How it works', 'Pricing', 'Sign in', 'Create an account']; IN = ['How it works', 'Pricing', 'Your pads', 'Storage']
 nav = lambda pg: pg.eval_on_selector_all('header.site-header .site-nav a', 'els => els.map(e => e.textContent.trim())')
 with sync_playwright() as p:
     br = p.chromium.launch(); errs = []
