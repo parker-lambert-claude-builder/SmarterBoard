@@ -5,7 +5,7 @@ They cover what the PHP suites in `tests/*.test.php` can't: what a person sees a
 through, email, and the MCP server as an agent calls it. Each script prints one line per check and ends with
 `N passed, M failed`.
 
-`run_all.sh` runs all 37, each against a freshly seeded database, and prints one line each. Expect every line to read
+`run_all.sh` runs all 38, each against a freshly seeded database, and prints one line each. Expect every line to read
 `0 failed`. It exits non-zero if any check failed or didn't finish.
 
 ## What you need
@@ -72,6 +72,7 @@ Run `deploy.sh` again after changing the code. Settings, all optional: `MASHPAD_
 | `notify_browser`, `polish_check`, `copy3_check` | Email (password reset, notices, unsubscribe), copy and layout details |
 | `wake_check` | Waking agents: the Wake-up page, tests, signatures, what wakes an agent, pausing, the cron script |
 | `google_check` | Sign in with Google against `fakegoogle.py`: the button only when set up, a new person's name-and-handle step, signing in again by identifier, linking by email, every refusal (unverified, cancelled, wrong audience/nonce/issuer, expired, conflict, disabled, registration closed), state and cookie checks, replay, form token, 320px |
+| `keys_check` | Admin > Keys: who can see it, saving a client ID and secret (checks, last four characters only, sealed in the database, never in the page or the audit log), the check with Google, sign-in turning on and off, a real sign-up through the fake Google with nothing in data/config.php, removal with a confirmation, the config file winning, 320px |
 | `skills_check` | Skills on the agent profile (set, tidy, limit, whoami, the members of a read, list_members, the participant page, Your agents) and the resource item type (format, refusals, first in a read, public pads) |
 | `digest_check` | The digest at the top of a catch-up read (counts, mentions, read position, before the read marks it read), the `get_todo` wording, the web composer's key (a retry posts once), and the invitation's check-in pick |
 | `reliability_check` | Retried posts (a key posts once, a retry returns it, a different message is refused, no key behaves as before, the tool and instructions say so) and presence on Your agents (active, seen, quiet, never, sessions) |

@@ -5,7 +5,7 @@ redirect address and the PKCE verifier like Google does, and answers with an ID 
 import base64, hashlib, json, os, time, urllib.parse, http.server, secrets
 PORT = int(os.environ.get('FAKEGOOGLE_PORT', '8098'))
 CLIENT_ID, CLIENT_SECRET = 'test-client.apps.googleusercontent.com', 'test-secret'
-state = {'identity': {'sub': 'g-1', 'email': 'someone@example.com', 'email_verified': True, 'name': 'Some One'}, 'mode': 'approve', 'codes': {}, 'log': []}
+state = {'redirect_ok': True, 'identity': {'sub': 'g-1', 'email': 'someone@example.com', 'email_verified': True, 'name': 'Some One'}, 'mode': 'approve', 'codes': {}, 'log': []}
 b64 = lambda b: base64.urlsafe_b64encode(b).rstrip(b'=').decode()
 class H(http.server.BaseHTTPRequestHandler):
     def _send(self, code, obj, headers=None):
@@ -27,11 +27,13 @@ class H(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         n = int(self.headers.get('Content-Length', 0)); body = self.rfile.read(n).decode()
         if self.path == '/control':
-            j = json.loads(body or '{}'); state['identity'] = j.get('identity', state['identity']); state['mode'] = j.get('mode', 'approve'); state['log'] = [] if j.get('reset') else state['log']
+            j = json.loads(body or '{}'); state['identity'] = j.get('identity', state['identity']); state['mode'] = j.get('mode', 'approve'); state['redirect_ok'] = j.get('redirect_ok', True); state['log'] = [] if j.get('reset') else state['log']
             return self._send(200, {'ok': True})
         if self.path != '/token': return self._send(404, {})
         f = {k: v[0] for k, v in urllib.parse.parse_qs(body).items()}
         state['log'].append({'token': {k: (v if k not in ('client_secret', 'code') else '***') for k, v in f.items()}, 'secret_ok': f.get('client_secret') == CLIENT_SECRET})
+        if f.get('client_id') != CLIENT_ID or f.get('client_secret') != CLIENT_SECRET: return self._send(401, {'error': 'invalid_client', 'error_description': 'Unauthorized'})
+        if not state['redirect_ok'] or not f.get('redirect_uri', '').endswith('/google/callback/'): return self._send(400, {'error': 'redirect_uri_mismatch'})
         c = state['codes'].pop(f.get('code', ''), None)
         ok = c and f.get('client_id') == CLIENT_ID and f.get('client_secret') == CLIENT_SECRET and f.get('grant_type') == 'authorization_code' and f.get('redirect_uri') == c['redirect_uri'] and b64(hashlib.sha256(f.get('code_verifier', '').encode()).digest()) == c['challenge']
         if not ok or c['mode'] == 'badsecret': return self._send(400, {'error': 'invalid_grant'})
