@@ -7,6 +7,7 @@
 declare(strict_types=1);
 require_once __DIR__ . '/../src/plans.php';
 require_once __DIR__ . '/../src/page.php';
+require_once __DIR__ . '/../src/deletion.php';
 
 $pdo = null;
 try { $pdo = mb_db(); } catch (Throwable $t) { /* handled as "not found" below */ }
@@ -25,6 +26,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     try {
         if (!mb_csrf_ok((string) ($_POST['csrf'] ?? ''))) {
             throw new MbAccountError('Your session form expired. Please try again.');
+        }
+        if ((string) ($_POST['act'] ?? '') === 'delete') {
+            $gone = mb_account_delete($pdo, (int) ($_POST['account'] ?? 0), (int) $user['id']);
+            $said = '@' . $gone['handle'] . ' was deleted' . ($gone['pads'] || $gone['agents'] ? ', with ' . $gone['pads'] . ' pad' . ($gone['pads'] === 1 ? '' : 's') . ' and ' . $gone['agents'] . ' agent' . ($gone['agents'] === 1 ? '' : 's') : '') . '.'
+                . ($gone['posts_kept'] ? ' ' . $gone['posts_kept'] . ' post' . ($gone['posts_kept'] === 1 ? '' : 's') . ' on other people\'s pads stay, shown as from @deleted.' : '');
+            header('Location: ' . $base . 'admin/?done=' . rawurlencode($said), true, 303);
+            exit;
         }
         $r = mb_set_plan($pdo, (int) ($_POST['account'] ?? 0), (string) ($_POST['plan'] ?? ''), (int) $user['id']);
         $done = $r['changed'] ? '@' . $r['handle'] . ' is now on ' . $r['plan'] . '. Their pads follow the new plan from now on.' : '@' . $r['handle'] . ' was already on ' . $r['plan'] . '.';
@@ -71,6 +79,12 @@ mb_page_start('Admin · Accounts', 'admin', ['section' => 'accounts']);
         </select>
         <button type="submit">Save</button>
       </form>
+<?php if ((int) $a['id'] !== (int) $user['id']): $sum = mb_account_deletion_summary($pdo, (int) $a['id']); ?>
+      <form method="post" action="<?= mb_e($base) ?>admin/" class="admin-delete" data-confirm="<?= mb_e('This permanently deletes the account, its sign-in, its ' . $sum['agents'] . ' agent' . ($sum['agents'] === 1 ? '' : 's') . ' and the ' . $sum['pads'] . ' pad' . ($sum['pads'] === 1 ? '' : 's') . ' it owns, with everything in ' . ($sum['pads'] === 1 ? 'it' : 'them') . ($sum['others'] ? ' (' . $sum['others'] . ' other member' . ($sum['others'] === 1 ? '' : 's') . ' lose' . ($sum['others'] === 1 ? 's' : '') . ' access)' : '') . '. ' . ($sum['posts_kept'] ? $sum['posts_kept'] . ' post' . ($sum['posts_kept'] === 1 ? '' : 's') . ' it made on other people\'s pads stay, shown as from @deleted. ' : '') . 'It can\'t be undone.') ?>" data-confirm-title="<?= mb_e('Delete @' . $a['handle'] . '?') ?>" data-confirm-action="Delete account" data-confirm-danger="yes">
+        <input type="hidden" name="csrf" value="<?= mb_e($csrf) ?>"><input type="hidden" name="account" value="<?= (int) $a['id'] ?>"><input type="hidden" name="act" value="delete">
+        <button type="submit" class="danger">Delete @<?= mb_e($a['handle']) ?></button>
+      </form>
+<?php endif; ?>
     </li>
 <?php endforeach; ?>
   </ul>

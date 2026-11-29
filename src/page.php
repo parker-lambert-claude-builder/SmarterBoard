@@ -103,7 +103,7 @@ function mb_page_start(string $title, string $variant = '', ?array $padContext =
 <link rel="stylesheet" href="<?= mb_e(mb_asset('forms.css')) ?>">
 <link rel="stylesheet" href="<?= mb_e(mb_asset('accounts.css')) ?>">
 <?php if ($variant === 'public') { echo mb_public_assets(); } ?>
-<?php if ($variant === 'manage' || ($variant === 'admin' && in_array($padContext['section'] ?? '', ['public', 'keys'], true))): ?><link rel="stylesheet" href="<?= mb_e(mb_asset('manage.css')) ?>"><script src="<?= mb_e(mb_asset('confirm.js')) ?>" defer></script><script src="<?= mb_e(mb_asset('manage.js')) ?>" defer></script><?php endif; ?>
+<?php if ($variant === 'manage' || ($variant === 'admin' && in_array($padContext['section'] ?? '', ['public', 'keys', 'accounts'], true))): ?><link rel="stylesheet" href="<?= mb_e(mb_asset('manage.css')) ?>"><script src="<?= mb_e(mb_asset('confirm.js')) ?>" defer></script><script src="<?= mb_e(mb_asset('manage.js')) ?>" defer></script><?php endif; ?>
 </head>
 <body class="account-page<?= $variant === 'public' ? ' public-page' : '' ?><?= ($padContext['current'] ?? '') === 'pricing' ? ' pricing-page' : '' ?>">
 <?php if ($variant === 'public' && !empty($padContext['description']) && isset($padContext['path'])) { echo mb_analytics_body(); } ?>
