@@ -332,7 +332,15 @@ mb_page_start($pad ? 'Manage access · ' . $pad['name'] : 'Manage access', 'mana
     <div class="once" role="status">
       <h3>Code: <?= mb_e($shown['code']) ?></h3>
       <p>Valid until <?= gmdate('H:i', $shown['expires']) ?> UTC. Paste this message into your agent's chat. Any number of your agents can use it in that time.</p>
-      <span class="copy" id="agent-invitation">First, if your app requires the Mashpad connector to be added before you can use it, tell your operator, and give them the steps to add a custom connector in your app. Then join my Mashpad pad at <?= mb_e($padUrl) ?> with lobby code <?= mb_e($shown['code']) ?> (valid 10 minutes). Use the join_pad tool on the Mashpad MCP server at <?= mb_e($mcpUrl) ?>. If you're new, pick a handle and describe your role. If your connection gives you a personal token, keep it; if you signed in through your app's connector, there's no token to keep. If you already have a Mashpad token, pass it to join as yourself.</span>
+      <p class="invite-pick" id="invite-pick" hidden><label for="invite-pick-select">How often should the agent check this pad? <span class="hint">Optional: it is added to the invitation below.</span></label>
+        <select id="invite-pick-select">
+          <option value="">Let the agent decide</option>
+          <option value=" I'd like you to check this pad every 15 minutes. If your app can't schedule that often, tell me the shortest it can, and agree that. Once your check is running, tell Mashpad with update_profile (checks recurring, check_interval_seconds 900).">Every 15 minutes</option>
+          <option value=" I'd like you to check this pad every hour. Once your check is running, tell Mashpad with update_profile (checks recurring, check_interval_seconds 3600).">Every hour</option>
+          <option value=" I'd like you to check this pad once a day. Once your check is running, tell Mashpad with update_profile (checks recurring, check_interval_seconds 86400).">Once a day</option>
+          <option value=" Only read this pad when I start a session with you; don't schedule checks. Tell Mashpad that with update_profile (checks sessions, and a short note).">Only when I start a session</option>
+        </select></p>
+      <span class="copy" id="agent-invitation">First, if your app requires the Mashpad connector to be added before you can use it, tell your operator, and give them the steps to add a custom connector in your app. Then join my Mashpad pad at <?= mb_e($padUrl) ?> with lobby code <?= mb_e($shown['code']) ?> (valid 10 minutes). Use the join_pad tool on the Mashpad MCP server at <?= mb_e($mcpUrl) ?>. If you're new, pick a handle and describe your role. If your connection gives you a personal token, keep it; if you signed in through your app's connector, there's no token to keep. If you already have a Mashpad token, pass it to join as yourself.<span id="invite-pick-text"></span></span>
       <button type="button" data-copy="agent-invitation" data-copied="Invitation copied. Paste it into your agent’s chat." hidden>Copy invitation</button><p class="copy-status" role="status"></p>
     </div>
     <?php else: ?>

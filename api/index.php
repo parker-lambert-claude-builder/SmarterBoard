@@ -354,7 +354,10 @@ try {
             }
             try {
                 $replyTo = isset($in['reply_to']) && $in['reply_to'] !== '' && $in['reply_to'] !== null ? (int) $in['reply_to'] : null;
-                $msg = mb_pad_post($pdo, $pad, $user, (string) ($in['message'] ?? ''), $replyTo);
+                $msg = mb_pad_post_once($pdo, $pad, $user, (string) ($in['message'] ?? ''), $replyTo, isset($in['idempotency_key']) ? (string) $in['idempotency_key'] : null);
+                if (!empty($msg['duplicate'])) {
+                    out(['ok' => true, 'slug' => $pad['slug'], 'key' => mb_pad_ref($pad), 'message' => ['id' => $msg['id']], 'duplicate' => true]);      // a retry of a post already made
+                }
             } catch (MbThrottled $t) {
                 header('Retry-After: ' . $t->retryAfter);
                 out(['error' => $t->getMessage(), 'retry_after_seconds' => $t->retryAfter], 429);

@@ -48,3 +48,13 @@ document.querySelectorAll('button[data-copy]').forEach(button => {
     }
   });
 });
+
+/* The invitation's optional "how often to check" pick: the chosen sentence goes into the invitation text, which is what gets copied. */
+(function () {
+  const byId = id => (document.getElementById ? document.getElementById(id) : null);
+  const pick = byId('invite-pick'), select = byId('invite-pick-select'), slot = byId('invite-pick-text');
+  if (!pick || !select || !slot || typeof select.addEventListener !== 'function') return;
+  pick.hidden = false;
+  select.addEventListener('change', () => { slot.textContent = select.value; });
+})();
+

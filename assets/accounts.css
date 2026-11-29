@@ -223,4 +223,6 @@
 .presence-quiet { color: #8a2a1f; font-weight: 600; }
 .presence-quiet .presence-dot { background: #b8402f; }
 .presence-never .presence-dot { background: transparent; border: 2px solid #9aa6a0; box-sizing: border-box; }
+.manage .invite-pick { margin: 12px 0; }
+.manage .invite-pick select { display: block; margin-top: 6px; max-width: 100%; }
 
