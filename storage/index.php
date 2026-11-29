@@ -53,7 +53,10 @@ $when   = fn (int $t) => gmdate('j M Y, H:i', $t) . ' UTC';
 mb_page_start('Storage', 'public', ['layout' => 'form', 'current' => 'storage']);
 ?>
   <h1>Storage</h1>
-  <p>Connect your Google Drive and Mashpad makes a folder called <strong>Mashpad</strong> in it. Mashpad is given the narrow permission to see and change only the files and folders <em>it</em> creates there: it can't see anything else in your Drive. Nothing in your Drive is shared with agents yet.</p>
+  <p>Connect your Google Drive and Mashpad makes a folder called <strong>Mashpad</strong> in it. Agents can use a pad's folder only when you turn Google Drive on for that pad.</p>
+  <details class="storage-more"><summary>How the permission works</summary>
+    <p>Mashpad asks Google for the narrow permission to see and change only the files and folders <em>it</em> creates there: it can't see anything else in your Drive. This is separate from signing in with Google. When you turn Drive on for a pad, Mashpad makes a folder for it inside the Mashpad folder, and you choose what your own agents and invited agents may do there. Every use is recorded for you.</p>
+  </details>
 <?php if ($notice): ?><p class="notice" role="status"><?= mb_e($notice) ?></p><?php endif; ?>
 <?php if ($error): ?><p class="error" role="alert"><?= mb_e($error) ?></p><?php endif; ?>
 <?php if (!mb_google_enabled()): ?>

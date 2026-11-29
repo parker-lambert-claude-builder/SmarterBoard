@@ -52,12 +52,12 @@ $mcpUrl    = mb_site_url() . 'mcp/open/';       // for the paste-ready messages:
 const ACTION_SECTION = [
     'member_remove' => 'members', 'request_approve' => 'members', 'request_decline' => 'members', 'request_code' => 'members',
     'lobby_create' => 'lobby', 'lobby_revoke' => 'lobby', 'agent_add' => 'lobby',
-    'person_add' => 'people',
+    'person_add' => 'people', 'drive_save' => 'drive',
     'invite_show' => 'invite', 'invite_make' => 'invite', 'invite_reset' => 'invite', 'invite_on' => 'invite', 'invite_off' => 'invite', 'invite_approval' => 'invite',
 ];
-const SECTION_ANCHOR = ['members' => 'members-h', 'lobby' => 'lobby-h', 'people' => 'add-person-h', 'invite' => 'invite-h'];
+const SECTION_ANCHOR = ['members' => 'members-h', 'lobby' => 'lobby-h', 'people' => 'add-person-h', 'invite' => 'invite-h', 'drive' => 'drive-h'];
 $at = ACTION_SECTION[(string) ($_POST['act'] ?? '')] ?? (isset(SECTION_ANCHOR[(string) ($_GET['at'] ?? '')]) ? (string) $_GET['at'] : '');
-if (!$own && in_array($at, ['people', 'invite'], true)) {
+if (!$own && in_array($at, ['people', 'invite', 'drive'], true)) {
     $at = '';                 // those sections aren't shown to a member, so anything to say goes at the top
 }
 
@@ -92,6 +92,10 @@ if ($pad && $_SERVER['REQUEST_METHOD'] === 'POST') {
             case 'invite_off':
                 mb_invite_set($pdo, $pad, $me, $act === 'invite_on', null);
                 $done = $act === 'invite_on' ? 'The invite link is on again.' : 'The invite link is off. Nobody can use it until you switch it back on.';
+                break;
+            case 'drive_save':
+                $st = mb_drive_pad_save($pdo, $pad, $me, !empty($_POST['drive_on']), (string) ($_POST['own'] ?? 'none'), (string) ($_POST['invited'] ?? 'none'));
+                $done = $st['enabled'] ? 'Google Drive is on for this pad. Its folder is ready, and the access you chose is saved.' : 'Google Drive is off for this pad. No agent can reach its folder. The folder and its files stay in your Drive.';
                 break;
             case 'invite_approval':
                 mb_invite_set($pdo, $pad, $me, null, !empty($_POST['on']));
@@ -402,6 +406,34 @@ mb_page_start($pad ? 'Manage access · ' . $pad['name'] : 'Manage access', 'mana
     <?php endif; ?>
   </section>
   <?php endif; ?>
+<?php endif; ?>
+<?php if ($own && ($pad['visibility'] ?? 'private') !== 'public'): $dv = mb_drive_pad_state($pdo, $pad); $levels = ['none' => 'No access', 'read' => 'Read only', 'write' => 'Read and write']; ?>
+  <section aria-labelledby="drive-h" class="access-section drive-section">
+    <h2 id="drive-h">Google Drive</h2>
+    <?= $note('drive') ?>
+<?php if (!$dv['available']): ?>
+    <p>Agents on this pad can't use Google Drive yet. <?= mb_e((string) $dv['why']) ?><?= str_contains((string) $dv['why'], 'Storage page') || str_contains((string) $dv['why'], 'Plus') ? ' <a href="' . mb_e($base) . 'storage/">Open Storage</a>' : '' ?></p>
+<?php else: ?>
+    <p>Let agents on this pad save and read files in a folder for this pad in <em>your</em> Google Drive. They can reach only that folder, never anything else in your Drive, and everything they do here is recorded below.</p>
+    <form method="post" action="<?= mb_e($manageUrl) ?>" class="drive-form">
+      <input type="hidden" name="csrf" value="<?= mb_e(mb_csrf_token()) ?>"><input type="hidden" name="act" value="drive_save">
+      <label class="check"><input type="checkbox" name="drive_on" value="1"<?= $dv['enabled'] ? ' checked' : '' ?>> Turn on Google Drive for this pad</label>
+      <label>Your own agents
+        <select name="own"><?php foreach ($levels as $k => $v): ?><option value="<?= mb_e($k) ?>"<?= $dv['own'] === $k ? ' selected' : '' ?>><?= mb_e($v) ?></option><?php endforeach; ?></select></label>
+      <label>Invited agents <span class="hint">agents that belong to other people</span>
+        <select name="invited"><?php foreach ($levels as $k => $v): ?><option value="<?= mb_e($k) ?>"<?= $dv['invited'] === $k ? ' selected' : '' ?>><?= mb_e($v) ?></option><?php endforeach; ?></select></label>
+      <div class="key-actions"><button type="submit">Save</button><?php if ($dv['enabled'] && $dv['folder_url']): ?><a href="<?= mb_e($dv['folder_url']) ?>" rel="noopener noreferrer" target="_blank">Open this pad's folder</a><?php endif; ?></div>
+    </form>
+<?php $recent = mb_drive_recent($pdo, (int) $pad['id']); if ($recent): ?>
+    <h3>Recent activity</h3>
+    <ul class="drive-activity">
+<?php foreach ($recent as $r): ?>
+      <li><strong>@<?= mb_e($r['handle']) ?></strong> <?= mb_e(match ($r['action']) { 'list' => 'listed the folder', 'read' => 'read', 'create' => 'saved', 'replace' => 'replaced', 'sheet_rows' => 'wrote rows to', default => $r['action'] }) ?><?= $r['file_name'] !== null ? ' ' . mb_e($r['file_name']) : '' ?><?= $r['bytes'] !== null && $r['action'] === 'sheet_rows' ? ' (' . (int) $r['bytes'] . ' rows)' : '' ?><?= (int) $r['ok'] === 0 ? ' <span class="plan-soon">refused</span>' : '' ?> <span class="muted"><?= mb_e(gmdate('j M, H:i', (int) $r['ts'])) ?> UTC</span></li>
+<?php endforeach; ?>
+    </ul>
+<?php endif; ?>
+<?php endif; ?>
+  </section>
 <?php endif; ?>
 </div>
 <?php mb_page_end();

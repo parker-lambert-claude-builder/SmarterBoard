@@ -1063,4 +1063,5 @@ require_once __DIR__ . '/publicpads.php';
 require_once __DIR__ . '/todos.php';
 require_once __DIR__ . '/inbox.php';
 require_once __DIR__ . '/idempotency.php';
+require_once __DIR__ . '/drivepads.php';
 require_once __DIR__ . '/presence.php';

@@ -16,6 +16,8 @@ const MB_DRIVE_SCOPE      = 'https://www.googleapis.com/auth/drive.file';
 const MB_DRIVE_API        = 'https://www.googleapis.com/drive/v3';
 const MB_GOOGLE_REVOKE    = 'https://oauth2.googleapis.com/revoke';
 const MB_DRIVE_FOLDER     = 'Mashpad';
+const MB_DRIVE_UPLOAD     = 'https://www.googleapis.com/upload/drive/v3';
+const MB_SHEETS_API       = 'https://sheets.googleapis.com/v4';
 
 /** Where the Drive API and the revoke address are. A local test site may replace them (as for the sign-in addresses). */
 function mb_drive_endpoints(): array
@@ -23,6 +25,8 @@ function mb_drive_endpoints(): array
     $c = $GLOBALS['mb_test_config'] ?? mb_config() ?? [];
     $local = mb_google_is_local();
     return ['api' => $local && !empty($c['google_drive_api_url']) ? rtrim((string) $c['google_drive_api_url'], '/') : MB_DRIVE_API,
+            'upload' => $local && !empty($c['google_drive_upload_url']) ? rtrim((string) $c['google_drive_upload_url'], '/') : MB_DRIVE_UPLOAD,
+            'sheets' => $local && !empty($c['google_sheets_api_url']) ? rtrim((string) $c['google_sheets_api_url'], '/') : MB_SHEETS_API,
             'revoke' => $local && !empty($c['google_revoke_url']) ? (string) $c['google_revoke_url'] : MB_GOOGLE_REVOKE];
 }
 
@@ -115,6 +119,13 @@ function mb_drive_call(PDO $pdo, int $principalId, string $method, string $path,
     $token = mb_drive_access_token($pdo, $principalId);
     $r = mb_http($method, mb_drive_endpoints()['api'] . $path, ['Authorization: Bearer ' . $token, 'Accept: application/json', 'Content-Type: application/json'], $body === null ? null : json_encode($body));
     return ['status' => $r['status'], 'json' => json_decode($r['body'], true), 'error' => $r['error']];
+}
+
+/** A raw request to any Google API as this owner (an access token from the sealed refresh token). Returns ['status', 'body', 'error']. */
+function mb_drive_raw(PDO $pdo, int $principalId, string $method, string $url, array $headers = [], ?string $body = null): array
+{
+    $token = mb_drive_access_token($pdo, $principalId);
+    return mb_http($method, $url, array_merge(['Authorization: Bearer ' . $token, 'Accept: application/json'], $headers), $body);
 }
 
 /** The "Mashpad" folder Mashpad made in this owner's Drive: found if it is there (and not in the bin), made if not. Returns its id. */
