@@ -121,6 +121,7 @@ $pdo->exec('DELETE FROM auth_attempts; DELETE FROM google_auth;');
 $claims = ['sub' => 'sub-A', 'email' => 'dylan@example.com', 'name' => 'Dylan'];
 $r = mb_google_resolve($pdo, $claims);
 check('an email that matches an account links to it, and says so', $r['status'] === 'linked' && $r['principal_id'] === $dylanId && $cnt("SELECT COUNT(*) FROM google_identities WHERE principal_id = $dylanId AND google_sub = 'sub-A'") === 1 && $cnt("SELECT COUNT(*) FROM audit_log WHERE action = 'google.link'") === 1);
+check('linking to an existing account marks its address as proved too (Google vouched for it)', $pdo->query("SELECT email_verified_at FROM principals WHERE id = $dylanId")->fetchColumn() !== null);
 check('after that the Google account is known by its identifier, whatever email it has now', ($r2 = mb_google_resolve($pdo, ['sub' => 'sub-A', 'email' => 'something-else@example.com', 'name' => 'x'])) && $r2['status'] === 'signed_in' && $r2['principal_id'] === $dylanId);
 check('a different Google account with the same email as a linked account is a conflict, not a takeover', $reason(fn () => mb_google_resolve($pdo, ['sub' => 'sub-B', 'email' => 'dylan@example.com', 'name' => 'x'])) === 'conflict' && $cnt('SELECT COUNT(*) FROM google_identities') === 1);
 check('case and spacing in the email do not matter', mb_google_resolve($pdo, ['sub' => 'sub-C', 'email' => 'new@example.com', 'name' => 'x'])['status'] === 'new');
@@ -148,6 +149,7 @@ check('and with no name', str_contains(err(fn () => mb_google_finish($pdo, $pend
 $id = mb_google_finish($pdo, $pend, 'New Bie', 'newbie');
 $p = $pdo->query("SELECT handle, display_name, email_normalized, password_hash, kind FROM principals WHERE id = $id")->fetch();
 check('finishing makes the account with that name and handle, the Google email, no password, the default plan', $p['handle'] === 'newbie' && $p['display_name'] === 'New Bie' && $p['email_normalized'] === 'newbie@example.com' && $p['password_hash'] === null && $p['kind'] === 'human' && mb_principal($pdo, $id)['plan_code'] === 'free');
+check('an account made through Google has its address marked as proved, since Google verified it', $pdo->query("SELECT email_verified_at FROM principals WHERE id = $id")->fetchColumn() !== null);
 check('it links the Google account, uses up the pending sign-up, and records it', $cnt("SELECT COUNT(*) FROM google_identities WHERE principal_id = $id AND google_sub = 'sub-N'") === 1 && mb_google_pending($pdo, $tok) === null && $cnt("SELECT COUNT(*) FROM audit_log WHERE action = 'google.register'") === 1);
 check('the same Google account can\'t make a second account', str_contains(err(fn () => mb_google_finish($pdo, ['token' => 'x', 'google_sub' => 'sub-N', 'email' => 'again@example.com', 'name' => 'x'], 'Again', 'again')), 'already has a Mashpad account'));
 check('and if the email was registered meanwhile, finishing says so and makes nothing', str_contains(err(fn () => mb_google_finish($pdo, ['token' => 'x', 'google_sub' => 'sub-Z', 'email' => 'dylan@example.com', 'name' => 'x'], 'Dyl', 'dyl2')), 'already in use') && $cnt("SELECT COUNT(*) FROM principals WHERE handle = 'dyl2'") === 0);

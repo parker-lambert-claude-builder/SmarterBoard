@@ -3,6 +3,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../src/auth.php';
 require_once __DIR__ . '/../src/page.php';
 require_once __DIR__ . '/../src/google.php';
+require_once __DIR__ . '/../src/signup.php';
 
 $error = null;
 $next  = mb_safe_next((string) ($_POST['next'] ?? $_GET['next'] ?? ''));
@@ -14,6 +15,11 @@ if ($pdo && $_SERVER['REQUEST_METHOD'] === 'POST') {
     try {
         if (!mb_csrf_ok((string) ($_POST['csrf'] ?? ''))) {
             throw new MbAccountError('Your session form expired. Please try again.');
+        }
+        if (mb_signup_verification_on($pdo)) {                  // keep the form, email a code; the account is made when it is entered
+            mb_set_cookie(MB_SIGNUP_COOKIE, mb_signup_start($pdo, $_POST + ['next' => $next]), time() + MB_SIGNUP_SECONDS);
+            header('Location: ' . mb_base_path() . 'register/verify/', true, 303);
+            exit;
         }
         mb_register($pdo, $_POST);
         header('Location: ' . $next, true, 303);
@@ -51,7 +57,8 @@ mb_page_start('Create an account', 'public', ['current' => 'register', 'layout' 
       <input name="password" type="password" required minlength="<?= MB_PASSWORD_MIN ?>" autocomplete="new-password"></label>
     <label>Password again <input name="password2" type="password" required minlength="<?= MB_PASSWORD_MIN ?>" autocomplete="new-password"></label>
     <p class="hint">By creating an account you agree to the <a href="<?= mb_e(mb_base_path()) ?>terms/">Terms of Service</a> and the <a href="<?= mb_e(mb_base_path()) ?>privacy/">Privacy Policy</a>.</p>
-    <button type="submit">Create account</button>
+    <button type="submit"><?= $pdo && mb_signup_verification_on($pdo) ? 'Continue' : 'Create account' ?></button>
+    <?php if ($pdo && mb_signup_verification_on($pdo)): ?><p class="hint">We'll email you a six-digit code to confirm the address. Signing up with Google needs no code.</p><?php endif; ?>
   </form>
   <p class="aside">Already have one? <a href="../signin/?next=<?= mb_e(rawurlencode($next)) ?>">Sign in</a>.</p>
   <?php endif; ?>

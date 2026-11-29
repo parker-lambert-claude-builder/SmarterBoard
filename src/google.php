@@ -252,6 +252,7 @@ function mb_google_resolve(PDO $pdo, array $claims): array
             throw new MbGoogleError('conflict');                       // this account already has a different Google account
         }
         $pdo->prepare('INSERT INTO google_identities (principal_id, google_sub, email, last_sign_in_at) VALUES (?, ?, ?, UTC_TIMESTAMP())')->execute([$row['id'], $claims['sub'], $claims['email']]);
+        $pdo->prepare('UPDATE principals SET email_verified_at = COALESCE(email_verified_at, UTC_TIMESTAMP()) WHERE id = ?')->execute([$row['id']]);      // Google vouched for the address
         mb_audit($pdo, (int) $row['id'], 'google.link', 'principal:' . $row['id']);
         return ['status' => 'linked', 'principal_id' => (int) $row['id']];
     }
@@ -322,7 +323,7 @@ function mb_google_finish(PDO $pdo, array $pending, string $name, string $handle
     }
     $pdo->beginTransaction();
     try {
-        $id = mb_create_human($pdo, $name, $handle, (string) $pending['email'], null);
+        $id = mb_create_human($pdo, $name, $handle, (string) $pending['email'], null, false, null, null, true);      // Google has verified the address
         $pdo->prepare('INSERT INTO google_identities (principal_id, google_sub, email, last_sign_in_at) VALUES (?, ?, ?, UTC_TIMESTAMP())')->execute([$id, $pending['google_sub'], $pending['email']]);
         $pdo->prepare('DELETE FROM google_auth WHERE token = ?')->execute([$pending['token']]);
         $pdo->commit();
