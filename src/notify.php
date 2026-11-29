@@ -192,7 +192,7 @@ function mb_reset_complete(PDO $pdo, string $email, string $code, string $passwo
             throw $wrong;
         }
         mb_validate_password($password);        // a too-short password doesn't cost the code: the person just tries again
-        $pdo->prepare('UPDATE principals SET password_hash = ? WHERE id = ?')->execute([password_hash($password, mb_password_algo()), $r['principal_id']]);
+        $pdo->prepare('UPDATE principals SET password_hash = ?, email_verified_at = COALESCE(email_verified_at, UTC_TIMESTAMP()) WHERE id = ?')->execute([password_hash($password, mb_password_algo()), $r['principal_id']]);      // the code reached their inbox
         $pdo->prepare('UPDATE password_resets SET used_at = UTC_TIMESTAMP() WHERE principal_id = ? AND used_at IS NULL')->execute([$r['principal_id']]);
         $pdo->prepare("UPDATE tokens SET revoked_at = UTC_TIMESTAMP() WHERE principal_id = ? AND kind = 'session' AND revoked_at IS NULL")->execute([$r['principal_id']]);
         mb_audit($pdo, (int) $r['principal_id'], 'password.reset');

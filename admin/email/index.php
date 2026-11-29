@@ -7,6 +7,7 @@
 declare(strict_types=1);
 require_once __DIR__ . '/../../src/mail.php';
 require_once __DIR__ . '/../../src/page.php';
+require_once __DIR__ . '/../../src/signup.php';
 
 $pdo = null;
 try { $pdo = mb_db(); } catch (Throwable $t) { /* handled as "not found" below */ }
@@ -71,6 +72,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             header('Location: ' . $here . '?done=' . rawurlencode('Brevo accepted a test email to ' . $to . '. Check that inbox, and the spam folder, in a minute or two.'), true, 303);
             exit;
         }
+        if ($act === 'signup_verification') {
+            $on = !empty($_POST['require']);
+            mb_set_setting($pdo, 'signup_verification', $on ? '1' : '0');
+            mb_audit($pdo, (int) $user['id'], $on ? 'signup.verification_on' : 'signup.verification_off');
+            header('Location: ' . $here . '?done=' . rawurlencode($on ? 'New sign-ups with an email and password now need the six-digit code.' : 'New sign-ups with an email and password no longer need a code. Anyone can then register any address, so turn this back on when you can.'), true, 303);
+            exit;
+        }
         if ($act === 'remove') {
             mb_set_setting($pdo, 'brevo_api_key', '');
             mb_audit($pdo, (int) $user['id'], 'mail.key_removed');
@@ -104,6 +112,14 @@ mb_page_start('Admin · Email', 'admin', ['section' => 'email']);
       <input name="from_email" type="email" required maxlength="254" value="<?= $val('from_email', $c['from_email']) ?>"></label>
     <label>Sender name <span class="hint">What recipients see beside the address.</span>
       <input name="from_name" required maxlength="80" value="<?= $val('from_name', $c['from_name']) ?>"></label>
+    <button type="submit">Save</button>
+  </form>
+
+  <h2>Verify new sign-ups</h2>
+  <form method="post" action="<?= mb_e($here) ?>">
+    <input type="hidden" name="csrf" value="<?= mb_e($csrf) ?>"><input type="hidden" name="act" value="signup_verification">
+    <label class="check"><input type="checkbox" name="require" value="1"<?= mb_signup_verification_on($pdo) ? ' checked' : '' ?>> Require a six-digit code, sent by email, before a new email-and-password account is made</label>
+    <p class="hint">On is safe: an account with an email address exists only if someone could read that inbox. It needs email to be set up. People who sign up with Google are never asked for a code: Google has already verified their address.</p>
     <button type="submit">Save</button>
   </form>
 
