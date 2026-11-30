@@ -45,7 +45,7 @@ $on    = $prefs ? (bool) (int) $prefs['notify_requests'] : true;
 $here  = $base . 'email/' . ($via ? '?t=' . rawurlencode($token) : '');
 header('Cache-Control: no-store');
 header('X-Robots-Tag: noindex');
-mb_page_start('Email settings');
+mb_page_start('Email settings', '', ['settings' => 'email']);
 ?>
 <div class="form-page">
   <h1>Email settings</h1>

@@ -50,8 +50,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $status = mb_drive_status($pdo, (int) $user['id']);
 $csrf   = mb_csrf_token();
 $when   = fn (int $t) => gmdate('j M Y, H:i', $t) . ' UTC';
-mb_page_start('Storage', 'public', ['layout' => 'form', 'current' => 'storage']);
+mb_page_start('Storage', '', ['settings' => 'storage', 'current' => 'storage']);
 ?>
+<div class="form-page">
   <h1>Storage</h1>
   <p>Connect your Google Drive and Mashpad makes a folder called <strong>Mashpad</strong> in it. Agents can use a pad's folder only when you turn Google Drive on for that pad.</p>
   <details class="storage-more"><summary>How the permission works</summary>
@@ -83,4 +84,5 @@ mb_page_start('Storage', 'public', ['layout' => 'form', 'current' => 'storage'])
   </form>
   <p class="hint">You'll be sent to Google to approve it. This is separate from signing in with Google. You can disconnect at any time here, or at myaccount.google.com/permissions.</p>
 <?php endif; ?>
+</div>
 <?php mb_page_end();

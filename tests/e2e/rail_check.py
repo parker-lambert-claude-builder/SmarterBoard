@@ -16,7 +16,7 @@ with sync_playwright() as p:
     pg.wait_for_selector('#board-nav .pad-row'); rail = pg.locator('aside')
     acct = pg.locator('#account')
     ck('the account block is the handle with a small Sign out beside it, no "Signed in as"', acct.locator('.acct-handle').inner_text() == '@alice' and acct.locator('.acct-out').inner_text() == 'Sign out' and 'Signed in as' not in acct.inner_text())
-    ck('Your agents, Email settings and Admin are one quiet row, in that order', acct.locator('.acct-links a').all_inner_texts() == ['Your agents', 'Email settings', 'Admin'] and pg.evaluate("(() => { const a = [...document.querySelectorAll('.acct-links a')]; return new Set(a.map(x => Math.round(x.getBoundingClientRect().top))).size })()") == 1)
+    ck('Your agents, Settings and Admin are one quiet row, in that order', acct.locator('.acct-links a').all_inner_texts() == ['Your agents', 'Settings', 'Admin'] and pg.evaluate("(() => { const a = [...document.querySelectorAll('.acct-links a')]; return new Set(a.map(x => Math.round(x.getBoundingClientRect().top))).size })()") == 1)
     btn = acct.locator('a.new-pad-button'); bg = btn.evaluate("e => getComputedStyle(e).backgroundColor")
     ck('New pad is a button with weight: dark fill, full width, comfortable height', btn.inner_text() == 'New pad' and bg == 'rgb(32, 39, 38)' and btn.bounding_box()['height'] >= 44 and btn.bounding_box()['width'] > 200, (bg, btn.bounding_box()))
     y = lambda sel: pg.locator(sel).first.bounding_box()['y']

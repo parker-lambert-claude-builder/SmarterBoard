@@ -7,7 +7,7 @@ def ck(name, cond, detail=''):
 def signin(ctx, who):
     pg = ctx.new_page(); pg.goto(B + '/signin/'); pg.fill('input[name=email]', who + '@example.com'); pg.fill('input[name=password]', 'correct horse battery'); pg.click('button[type=submit]'); pg.wait_for_url('**/pads/'); return pg
 PUBLIC = [('home', '/', 'home'), ('How it works', '/features/', 'features'), ('Pricing', '/pricing/', 'pricing'), ('Sign in', '/signin/', 'signin'), ('Create an account', '/register/', 'register'), ('Terms', '/terms/', ''), ('Privacy', '/privacy/', ''), ('reset', '/reset/', ''), ('404', '/no-such-page/', '')]
-OUT = ['How it works', 'Pricing', 'Sign in', 'Create an account']; IN = ['How it works', 'Pricing', 'Your pads', 'Storage']
+OUT = ['How it works', 'Pricing', 'Sign in', 'Create an account']; IN = ['How it works', 'Pricing', 'Your pads', 'Settings']
 nav = lambda pg: pg.eval_on_selector_all('header.site-header .site-nav a', 'els => els.map(e => e.textContent.trim())')
 with sync_playwright() as p:
     br = p.chromium.launch(); errs = []
@@ -20,7 +20,10 @@ with sync_playwright() as p:
         ck(f'{label}: the logo goes home, and there is one header', ap.locator('header.site-header a.brand').get_attribute('href') == '/' and ap.locator('header.site-header').count() == 1 and ap.locator('.account-sidebar').count() == 0)
         ck(f'{label}: the footer is Terms, Privacy, Mashpad home, with nothing that only looks like a link', ap.eval_on_selector_all('footer a', 'els => els.map(e => e.textContent.trim())') == ['Terms', 'Privacy', 'Mashpad home'] and 'mashpad.ai' not in ap.inner_text('footer').lower())
         up.goto(B + path)
-        ck(f'{label}: signed in, the header has How it works, Pricing and Your pads', nav(up) == IN, nav(up))
+        if path == '/':
+            ck(f'{label}: signed in, there is no landing page: it goes to Your pads', up.url.endswith('/pads/'))
+            continue
+        ck(f'{label}: signed in, the header has How it works, Pricing, Your pads and Settings', nav(up) == IN, nav(up))
         cur = ap.eval_on_selector_all('header.site-header [aria-current="page"]', 'els => els.map(e => e.textContent.trim())')
         want = {'home': [], 'How it works': ['How it works'], 'Pricing': ['Pricing'], 'Sign in': ['Sign in'], 'Create an account': ['Create an account'], 'reset': ['Sign in']}.get(label, [])
         ck(f'{label}: ' + (f'{want[0]} is marked as the page you are on' if want else 'no link is marked as current'), cur == want, cur)
@@ -30,7 +33,7 @@ with sync_playwright() as p:
     ap.goto(B + '/pricing/'); ck('everywhere else Create an account is the one dark button in the header', ap.locator('header.site-header a.nav-cta').inner_text() == 'Create an account')
     # ---- the home page
     ap.goto(B + '/'); ck('home, signed out: the main button says Create a free account, with Sign in and How it works under it', ap.locator('a.continue').inner_text().strip().lower() == 'create a free account' and ap.locator('a.continue').get_attribute('href') == 'register/' and ap.locator('#entry-note a').all_inner_texts() == ['Sign in', 'How it works'], ap.locator('#entry-note').inner_text())
-    up.goto(B + '/'); ck('home, signed in: the main button says Your pads', up.locator('a.continue').inner_text().strip().lower() == 'your pads' and up.locator('a.continue').get_attribute('href') == 'pads/')
+    up.goto(B + '/'); ck('home, signed in: there is no landing page, it goes straight to Your pads', up.url.endswith('/pads/'))
     # ---- Pricing
     ap.goto(B + '/pricing/')
     ck('Pricing: the Free plan has a real button to create an account', ap.locator('.plan a.plan-action').first.inner_text() == 'Create a free account' and ap.locator('.plan a.plan-action').first.evaluate('e => getComputedStyle(e).backgroundColor') != 'rgba(0, 0, 0, 0)')
