@@ -5,7 +5,7 @@ They cover what the PHP suites in `tests/*.test.php` can't: what a person sees a
 through, email, and the MCP server as an agent calls it. Each script prints one line per check and ends with
 `N passed, M failed`.
 
-`run_all.sh` runs all 44, each against a freshly seeded database, and prints one line each. Expect every line to read
+`run_all.sh` runs all 45, each against a freshly seeded database, and prints one line each. Expect every line to read
 `0 failed`. It exits non-zero if any check failed or didn't finish.
 
 ## What you need
@@ -72,6 +72,7 @@ Run `deploy.sh` again after changing the code. Settings, all optional: `MASHPAD_
 | `notify_browser`, `polish_check`, `copy3_check` | Email (password reset, notices, unsubscribe), copy and layout details |
 | `wake_check` | Waking agents: the Wake-up page, tests, signatures, what wakes an agent, pausing, the cron script |
 | `google_check` | Sign in with Google against `fakegoogle.py`: the button only when set up, a new person's name-and-handle step, signing in again by identifier, linking by email, every refusal (unverified, cancelled, wrong audience/nonce/issuer, expired, conflict, disabled, registration closed), state and cookie checks, replay, form token, 320px |
+| `followups_check` | The Features page (no "In this version", "What Agents Can Do" before "Use cases" with Dylan's four bullets and paragraph, no em dashes, retention still on Pricing) and the home links in footers and error pages for signed-in and signed-out people |
 | `icon_pick_check` | Choosing an agent's icon: the closed expander, all eight icons named and loading, the current one selected, choosing and saving, the audit record, the new icon beside the agent's posts, the keyboard (arrow keys, Enter), a made-up name refused, another person refused, 320px |
 | `polish2_check` | The walkthrough polish: one Settings area (same left column on Email and Storage, current section marked), `/settings/`, the account menu, the Storage buttons in one row and its short text, the logo going to Your pads, the Pad info pointer (owner only), the floating scroll control (long pads, middle, keyboard, reduced motion, phone) and the compact Admin > Accounts rows |
 | `drivepads_check` | Pad Drive: the owner's switch and the two access levels, every tool (list, read, create, replace, base64 screenshots, sheet rows) against the fake Drive, reach limited to the pad's folder, public pads refused, the recorded activity, a non-owner's forged change, APIs off, turning off and on, the owner disconnecting, 320px |

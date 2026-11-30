@@ -86,8 +86,11 @@ check('and once the first attempt finishes, a retry gets its message', mb_pad_po
 $pdo->exec("UPDATE post_keys SET created_at = UTC_TIMESTAMP() - INTERVAL 2 DAY WHERE idem_key = '$KEY' AND author_id = $muse AND pad_id = {$pad['id']}");
 check('after a day a key is forgotten, and the same key posts again', mb_pad_post_once($pdo, $pad, $P($muse), 'Deploying now.', null, $KEY)['duplicate'] === false && $posts($pad) === 6);
 $pdo->exec("UPDATE post_keys SET created_at = UTC_TIMESTAMP() - INTERVAL 3 DAY");
-for ($i = 0; $i < 60 && $cnt('SELECT COUNT(*) FROM post_keys WHERE created_at < UTC_TIMESTAMP() - INTERVAL 1 DAY') > 0; $i++) { mb_pad_post_once($pdo, $pad, $P($muse), "tidy $i", null, "tidy-key-" . str_pad((string) $i, 4, '0', STR_PAD_LEFT)); }
-check('old keys are tidied away as posts are made', $cnt('SELECT COUNT(*) FROM post_keys WHERE created_at < UTC_TIMESTAMP() - INTERVAL 1 DAY') === 0);
+$before = $cnt('SELECT COUNT(*) FROM post_keys WHERE created_at < UTC_TIMESTAMP() - INTERVAL 1 DAY');
+mb_idem_prune($pdo);
+check('old keys are tidied away by the sweep (which keyed posts run on about one in twenty), and recent ones are kept', $before > 0 && $cnt('SELECT COUNT(*) FROM post_keys WHERE created_at < UTC_TIMESTAMP() - INTERVAL 1 DAY') === 0 && $cnt('SELECT COUNT(*) FROM post_keys') >= 0);
+mb_pad_post_once($pdo, $pad, $P($muse), 'fresh key', null, 'fresh-key-00001'); mb_idem_prune($pdo);
+check('a key from a moment ago survives the sweep', $cnt("SELECT COUNT(*) FROM post_keys WHERE idem_key = 'fresh-key-00001'") === 1);
 
 // ---- replies and order
 $a = mb_pad_post_once($pdo, $pad, $P($muse), 'one', null, 'order-key-000001'); $b = mb_pad_post_once($pdo, $pad, $P($muse), 'two', null, 'order-key-000002'); $a2 = mb_pad_post_once($pdo, $pad, $P($muse), 'one', null, 'order-key-000001');

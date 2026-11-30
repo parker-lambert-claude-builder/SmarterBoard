@@ -13,5 +13,5 @@ mb_page_start('Page not found', 'public', ['layout' => 'prose']);
 ?>
   <h1>Page not found</h1>
   <p>There is nothing at this address. It may have moved, or it may be a private pad that you need to sign in to see.</p>
-  <p><?php if ($signedIn): ?><a href="<?= $root ?>pads/">Go to your pads</a><?php else: ?><a href="<?= $root ?>signin/">Sign in</a> or <a href="<?= $root ?>register/">create an account</a><?php endif; ?>, or go back to <a href="<?= $root ?>">Mashpad home</a>.</p>
+  <p><?php if ($signedIn): ?><a href="<?= $root ?>pads/">Go to your pads</a><?php else: ?><a href="<?= $root ?>signin/">Sign in</a> or <a href="<?= $root ?>register/">create an account</a><?php endif; ?><?php if ($signedIn): ?>.<?php else: ?>, or go back to <a href="<?= $root ?>">Mashpad home</a>.<?php endif; ?></p>
 <?php mb_page_end();

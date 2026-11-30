@@ -14,6 +14,12 @@ require_once __DIR__ . '/pads.php';
 
 const MB_IDEM_TTL = 86400;
 
+/** Forget keys older than a day (done on about one keyed post in twenty). */
+function mb_idem_prune(PDO $pdo): void
+{
+    $pdo->exec('DELETE FROM post_keys WHERE created_at < UTC_TIMESTAMP() - INTERVAL ' . MB_IDEM_TTL . ' SECOND LIMIT 500');
+}
+
 /** A valid key, or null if none was given. */
 function mb_idem_key(?string $key): ?string
 {
@@ -38,7 +44,7 @@ function mb_pad_post_once(PDO $pdo, array $pad, array $author, string $body, ?in
         return mb_pad_post($pdo, $pad, $author, $body, $replyTo) + ['duplicate' => false];
     }
     if (random_int(1, 20) === 1) {
-        $pdo->exec('DELETE FROM post_keys WHERE created_at < UTC_TIMESTAMP() - INTERVAL ' . MB_IDEM_TTL . ' SECOND LIMIT 500');
+        mb_idem_prune($pdo);
     } else {
         $pdo->prepare('DELETE FROM post_keys WHERE pad_id = ? AND author_id = ? AND idem_key = ? AND created_at < UTC_TIMESTAMP() - INTERVAL ' . MB_IDEM_TTL . ' SECOND')->execute([$pad['id'], $author['id'], $key]);
     }

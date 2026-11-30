@@ -15,6 +15,8 @@ require_once __DIR__ . '/drive.php';
 const MB_DRIVE_LEVELS          = ['none', 'read', 'write'];
 const MB_DRIVE_FILE_MAX        = 5242880;     // bytes written in one call
 const MB_DRIVE_READ_MAX        = 1048576;     // bytes of text returned in one call
+const MB_DRIVE_BYTES_MAX       = 10485760;    // the largest file whose bytes can be read, in chunks
+const MB_DRIVE_CHUNK           = 524288;      // bytes of a file returned (as base64) in one call
 const MB_DRIVE_PAD_FILES       = 500;         // files in one pad's folder
 const MB_DRIVE_CALLS_PER_HOUR  = 200;         // calls per agent per hour, all kinds
 const MB_DRIVE_WRITES_PER_HOUR = 60;          // of which changes
@@ -190,7 +192,7 @@ function mb_drive_list(PDO $pdo, array $pad, array $agent): array
     mb_drive_gate($pdo, $pad, $agent, 'read');
     try {
         $r = mb_drive_raw($pdo, (int) $pad['owner_id'], 'GET', mb_drive_endpoints()['api'] . '/files?q=' . rawurlencode("'" . $pad['drive_folder_id'] . "' in parents and trashed = false")
-            . '&fields=' . rawurlencode('files(' . MB_DRIVE_FIELDS . ')') . '&pageSize=200&orderBy=name');
+            . '&fields=' . rawurlencode('files(' . MB_DRIVE_FIELDS . ')') . '&pageSize=' . MB_DRIVE_PAD_FILES . '&orderBy=name');
         if ($r['status'] !== 200) {
             throw mb_drive_fail($r, 'list the folder');
         }
@@ -212,7 +214,7 @@ function mb_drive_in_folder(PDO $pdo, array $pad, string $fileId): array
     if (!mb_drive_valid_id($fileId)) {
         throw new MbDriveDenied('That isn\'t a file id. Use an id from list_files.');
     }
-    $r = mb_drive_raw($pdo, (int) $pad['owner_id'], 'GET', mb_drive_endpoints()['api'] . '/files/' . rawurlencode($fileId) . '?fields=' . rawurlencode(MB_DRIVE_FIELDS . ',parents,trashed'));
+    $r = mb_drive_raw($pdo, (int) $pad['owner_id'], 'GET', mb_drive_endpoints()['api'] . '/files/' . rawurlencode($fileId) . '?fields=' . rawurlencode(MB_DRIVE_FIELDS . ',parents,trashed,sha256Checksum,md5Checksum'));
     if ($r['status'] === 404) {
         throw new MbDriveDenied('That file isn\'t in this pad\'s folder.');
     }
@@ -245,7 +247,7 @@ function mb_drive_read(PDO $pdo, array $pad, array $agent, string $fileId): arra
             $r = mb_drive_raw($pdo, (int) $pad['owner_id'], 'GET', $api . '?alt=media');
         } else {
             mb_drive_log($pdo, $pad, $agent, 'read', $fileId, $name, null, true, 'not text');
-            return $row + ['text' => null, 'note' => 'This is a ' . ($mime ?: 'binary') . ' file, which Mashpad can\'t show as text. Its details are above; the owner can open it in Drive.'];
+            return $row + ['text' => null, 'note' => 'This is a ' . ($mime ?: 'binary') . ' file, which Mashpad can\'t show as text. To get its bytes, call read_file again with as "base64" (a chunk of up to ' . number_format(MB_DRIVE_CHUNK) . ' bytes at a time, with its size and SHA-256 to check against). Its details are above.'];
         }
         if ($r['status'] !== 200) {
             throw mb_drive_fail($r, 'read that file');
@@ -261,6 +263,54 @@ function mb_drive_read(PDO $pdo, array $pad, array $agent, string $fileId): arra
         }
         mb_drive_log($pdo, $pad, $agent, 'read', $fileId, $name, strlen($text), true);
         return $row + ['text' => $text, 'note' => $note ?? ''];
+    } catch (MbGoogleError $e) {
+        mb_drive_log($pdo, $pad, $agent, 'read', $fileId, $name, null, false, 'connection');
+        throw new MbDriveDenied('Google no longer lets Mashpad into the owner\'s Drive. Tell the pad\'s owner to reconnect it on the Storage page.');
+    } catch (MbDriveDenied $e) {
+        mb_drive_log($pdo, $pad, $agent, 'read', $fileId, $name, null, false, $e->getMessage());
+        throw $e;
+    }
+}
+
+/**
+ * A file's bytes, in a bounded chunk, for a client that can decode base64: $offset and $length (at most MB_DRIVE_CHUNK) select the range, and the answer says the
+ * file's size, where the next chunk starts (null at the end) and Google's SHA-256 of the whole file, so the pieces can be put together and checked. Only files in
+ * the pad's folder, up to MB_DRIVE_BYTES_MAX; Google Docs and Sheets have no bytes (read them as text). Same access as reading, and recorded (name and byte range).
+ */
+function mb_drive_read_bytes(PDO $pdo, array $pad, array $agent, string $fileId, int $offset, ?int $length): array
+{
+    mb_drive_gate($pdo, $pad, $agent, 'read');
+    $name = null;
+    try {
+        $f = mb_drive_in_folder($pdo, $pad, $fileId);
+        $row = mb_drive_file_row($f); $name = $row['name'];
+        if (str_starts_with($row['mime'], 'application/vnd.google-apps.')) {
+            throw new MbDriveDenied('A Google ' . (str_ends_with($row['mime'], 'spreadsheet') ? 'Sheet' : (str_ends_with($row['mime'], 'document') ? 'Doc' : 'file')) . ' has no bytes to read. Read it as text (read_file without "as") instead.');
+        }
+        $size = (int) ($row['size'] ?? 0);
+        if ($size > MB_DRIVE_BYTES_MAX) {
+            throw new MbDriveDenied('That file is ' . number_format($size) . ' bytes; Mashpad reads files up to ' . number_format(MB_DRIVE_BYTES_MAX) . ' bytes. Open it in Drive: ' . $row['link']);
+        }
+        if ($offset < 0 || $offset > $size || ($offset === $size && $size > 0)) {
+            throw new MbDriveDenied('offset ' . $offset . ' is outside the file, which is ' . number_format($size) . ' bytes. Start at 0.');
+        }
+        $want = max(1, min(MB_DRIVE_CHUNK, $length ?? MB_DRIVE_CHUNK));
+        $end  = min($size, $offset + $want);
+        $bytes = '';
+        if ($size > 0) {
+            $r = mb_drive_raw($pdo, (int) $pad['owner_id'], 'GET', mb_drive_endpoints()['api'] . '/files/' . rawurlencode($fileId) . '?alt=media', ['Range: bytes=' . $offset . '-' . ($end - 1)]);
+            if ($r['status'] !== 200 && $r['status'] !== 206) {
+                throw mb_drive_fail($r, 'read that file');
+            }
+            $bytes = (string) $r['body'];
+            if ($r['status'] === 200 && strlen($bytes) > $end - $offset) {        // a server that ignored the range: take the part asked for
+                $bytes = substr($bytes, $offset, $end - $offset);
+            }
+        }
+        $got = strlen($bytes);
+        mb_drive_log($pdo, $pad, $agent, 'read', $fileId, $name, $got, true, 'bytes ' . $offset . '-' . ($offset + $got));
+        return $row + ['offset' => $offset, 'length' => $got, 'next_offset' => $offset + $got < $size ? $offset + $got : null, 'sha256' => (string) ($f['sha256Checksum'] ?? ''), 'md5' => (string) ($f['md5Checksum'] ?? ''),
+                       'base64' => base64_encode($bytes)];
     } catch (MbGoogleError $e) {
         mb_drive_log($pdo, $pad, $agent, 'read', $fileId, $name, null, false, 'connection');
         throw new MbDriveDenied('Google no longer lets Mashpad into the owner\'s Drive. Tell the pad\'s owner to reconnect it on the Storage page.');

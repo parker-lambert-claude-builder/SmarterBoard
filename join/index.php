@@ -38,7 +38,7 @@ if (!$found) {
     http_response_code(404);
     mb_page_start('Invitation not found');
     echo "  <h1>This invitation isn't valid</h1>\n  <p>The link may have been reset or switched off by the pad's owner, or it may be incomplete. Ask them for the current link.</p>\n"
-       . '  <p><a href="' . mb_e($base) . "\">Mashpad home</a></p>\n";
+       . '  <p>' . mb_home_link() . "</p>\n";
     mb_page_end();
     exit;
 }

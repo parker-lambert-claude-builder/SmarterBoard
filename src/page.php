@@ -61,7 +61,7 @@ function mb_public_header(string $current = '', ?bool $signedIn = null, string $
 /** The links every footer carries, in the same order everywhere. */
 function mb_footer_links(string $root): string
 {
-    return mb_legal_links($root) . '<a href="' . mb_e($root) . '">Mashpad home</a>';
+    return mb_legal_links($root) . mb_home_link();
 }
 
 /** The footer every public page shares. */
@@ -81,6 +81,13 @@ function mb_public_assets(): string
  * 'public' the shared public header and footer instead (then $padContext may say 'current', the page's key in the header,
  * and 'layout', one of 'form' (a centered form column), 'prose' (centered reading width), 'wide' (the whole container)).
  */
+/** The "home" link in a footer or on an error page: Mashpad home for a visitor, Your pads for someone signed in (who never sees the landing page). */
+function mb_home_link(): string
+{
+    $href = mb_home_href();
+    return '<a href="' . mb_e($href) . '">' . ($href === mb_base_path() ? 'Mashpad home' : 'Your pads') . '</a>';
+}
+
 /** Where the logo goes: Your pads for someone signed in, the home page for everyone else. */
 function mb_home_href(): string
 {
@@ -280,5 +287,5 @@ function mb_page_end(): void
         return;
     }
     echo "</main>\n<footer class=\"account-footer\"><span>Human ideas. Machine help.</span><span class=\"footer-links\">" . mb_legal_links($root)
-       . '<a href="' . mb_e($root) . "\">Mashpad home</a></span></footer>\n</div>\n</body>\n</html>\n";
+       . mb_home_link() . "</span></footer>\n</div>\n</body>\n</html>\n";
 }

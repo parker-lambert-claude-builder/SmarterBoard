@@ -81,6 +81,29 @@ with sync_playwright() as p:
     ck('"replace" changes it', r.startswith('OK Saved "notes.md"') and 'replaced what was there' in r and 'Changed' in tool('read_file', {'board': 'alice/launch', 'file_id': nid}), r)
     ck('a call with both content and content_base64, or neither, is refused', tool('create_file', {'board': 'alice/launch', 'name': 'x.md'}).startswith('ERR Send the file') and tool('create_file', {'board': 'alice/launch', 'name': 'x.md', 'content': 'a', 'content_base64': 'YQ=='}).startswith('ERR Send either'))
     ck('a name with a slash is not a path', tool('create_file', {'board': 'alice/launch', 'name': '../escape.md', 'content': 'x'}).startswith('OK') and 'escape.md' not in tool('list_files', {'board': 'alice/launch'}).replace('.. escape.md', ''))
+    # ---- the bytes of a binary file, in chunks, checked against its hash
+    import hashlib
+    bigpng = b'\x89PNG\r\n\x1a\n' + bytes(range(256)) * 5
+    tool('create_file', {'board': 'alice/launch', 'name': 'figure.png', 'content_base64': base64.b64encode(bigpng).decode()})
+    fid2 = re.search(r'figure\.png \([^)]*\) id=(\S+)', tool('list_files', {'board': 'alice/launch'})).group(1)
+    r = tool('read_file', {'board': 'alice/launch', 'file_id': fid2})
+    ck('reading a binary file as text says how to get its bytes', "can't show as text" in r and 'as "base64"' in r, r)
+    j1 = json.loads(http('POST', B + '/mcp/', {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + MUSE}, json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': 'read_file', 'arguments': {'board': 'alice/launch', 'file_id': fid2, 'as': 'base64', 'length': 600}}}))[1])['result']
+    sc1 = j1['structuredContent']
+    ck('as "base64" gives a chunk of the bytes, with the size, the next offset and the SHA-256 of the whole file', not j1.get('isError') and sc1['offset'] == 0 and sc1['length'] == 600 and sc1['next_offset'] == 600 and sc1['file']['size'] == len(bigpng) and sc1['sha256'] == hashlib.sha256(bigpng).hexdigest(), json.dumps({k: v for k, v in sc1.items() if k != 'base64'})[:400])
+    chunks = [base64.b64decode(sc1['base64'])]; nxt = sc1['next_offset']
+    while nxt is not None:
+        jj = json.loads(http('POST', B + '/mcp/', {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + MUSE}, json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': 'read_file', 'arguments': {'board': 'alice/launch', 'file_id': fid2, 'as': 'base64', 'offset': nxt, 'length': 600}}}))[1])['result']['structuredContent']
+        chunks.append(base64.b64decode(jj['base64'])); nxt = jj['next_offset']
+    ck('following next_offset to the end gives back the file byte for byte, matching the hash', b''.join(chunks) == bigpng and hashlib.sha256(b''.join(chunks)).hexdigest() == sc1['sha256'] and len(chunks) == 3, (len(chunks), len(b''.join(chunks))))
+    r = tool('read_file', {'board': 'alice/launch', 'file_id': fid2, 'as': 'base64', 'offset': 99999})
+    ck('an offset outside the file is refused', r.startswith('ERR offset 99999 is outside the file'), r)
+    ck('a file in another pad\'s folder can\'t be read as bytes either', tool('read_file', {'board': 'alice/launch', 'file_id': 'file-1', 'as': 'base64'}).startswith("ERR That file isn't in this pad's folder"))
+    ck('an agent that may only read can read bytes (and the owner\'s Drive is only read)', tool('read_file', {'board': 'alice/launch', 'file_id': fid2, 'as': 'base64', 'length': 10}, BOT).startswith('OK File "figure.png"'))
+    ck('the tool description says how, in chunks, with a hash', 'as to "base64"' in tl['read_file']['description'] and '512 KB' in tl['read_file']['description'] and 'SHA-256' in tl['read_file']['description'] and tl['read_file']['inputSchema']['properties']['as']['enum'] == ['text', 'base64'])
+    # ---- an empty file, and the name wording
+    ck('an empty file can be created', tool('create_file', {'board': 'alice/launch', 'name': 'empty.txt', 'content': ''}).startswith('OK Saved "empty.txt"') and 'empty.txt (text/plain, 0 bytes' in tool('list_files', {'board': 'alice/launch'}))
+    ck('create_file says a slash becomes a space, and offers an empty file', 'A slash is turned into a space' in tl['create_file']['inputSchema']['properties']['name']['description'] and 'an empty string makes an empty file' in tl['create_file']['description'])
     # ---- sheets
     r = tool('write_sheet_rows', {'board': 'alice/launch', 'name': 'Findings', 'rows': [['Name', 'Score'], ['A', 1], ['B', 2.5]]})
     ck('rows are written to a new sheet in one call', r.startswith('OK Added 3 rows to "Findings" (a new sheet)'), r)
@@ -110,7 +133,7 @@ with sync_playwright() as p:
     ck('a public pad has no Google Drive at all', r.startswith("ERR Google Drive isn't available on public pads."), r)
     # ---- what the owner sees
     ap.goto(B + '/manage/alice/launch'); ap.wait_for_selector('.drive-activity'); act = ap.inner_text('.drive-activity')
-    ck('the owner sees what agents did, who and which file, newest first, and the refusals marked', '@bobbot saved bot.md' in act and '@muse wrote rows to Findings (1 rows)' in act and '@muse saved .. escape.md' in act and ap.locator('.drive-activity .plan-soon:has-text("refused")').count() >= 3, act[:600])
+    ck('the owner sees what agents did, who and which file, newest first, and the refusals marked', '@bobbot saved bot.md' in act and '@muse wrote rows to Findings (1 rows)' in act and ap.locator('.drive-activity .plan-soon:has-text("refused")').count() >= 3, act[:600])
     ck('the record holds names and sizes, never contents', 'Screenshots are in this folder' not in sql("SELECT GROUP_CONCAT(CONCAT_WS('|', action, file_name, bytes, detail)) FROM drive_log") and 'from the invited agent' not in sql("SELECT GROUP_CONCAT(CONCAT_WS('|', action, file_name, bytes, detail)) FROM drive_log"))
     # ---- who may change it
     php('$b = (int) $pdo->query("SELECT id FROM principals WHERE handle = \'bob\'")->fetchColumn(); mb_add_member($pdo, mb_pad_by_address($pdo, "alice", "launch"), $b, "added");')

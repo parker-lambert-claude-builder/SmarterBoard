@@ -28,7 +28,7 @@ foreach ($keep as $k) {
 $stop = function (string $title, string $message) use ($base): void {
     http_response_code(400);
     mb_page_start($title);
-    echo '  <h1>' . mb_e($title) . "</h1>\n  <p>" . mb_e($message) . "</p>\n  <p><a href=\"" . mb_e($base) . "\">Mashpad home</a></p>\n";
+    echo '  <h1>' . mb_e($title) . "</h1>\n  <p>" . mb_e($message) . "</p>\n  <p>" . mb_home_link() . "</p>\n";
     mb_page_end();
     exit;
 };

@@ -70,7 +70,7 @@ class H(http.server.BaseHTTPRequestHandler):
         state['log'].append({'drive': method + ' ' + path})
         F = state['files']; now = time.strftime('%Y-%m-%dT%H:%M:%S.000Z', time.gmtime())
         def meta(fid, f):
-            return {'id': fid, 'name': f['name'], 'mimeType': f['mime'], 'size': str(len(f['content'])) if f['mime'] != 'application/vnd.google-apps.folder' else None, 'modifiedTime': now, 'webViewLink': 'https://drive.google.com/file/d/%s/view' % fid, 'parents': f['parents'], 'trashed': f['trashed']}
+            return {'id': fid, 'name': f['name'], 'mimeType': f['mime'], 'size': str(len(f['content'])) if f['mime'] != 'application/vnd.google-apps.folder' else None, 'sha256Checksum': hashlib.sha256(f['content']).hexdigest() if f['mime'] != 'application/vnd.google-apps.folder' else None, 'md5Checksum': hashlib.md5(f['content']).hexdigest() if f['mime'] != 'application/vnd.google-apps.folder' else None, 'modifiedTime': now, 'webViewLink': 'https://drive.google.com/file/d/%s/view' % fid, 'parents': f['parents'], 'trashed': f['trashed']}
         def new_id(): state['n'] += 1; return 'file-%d' % state['n']
         if sheets:
             m = re.match(r'^/v4/spreadsheets/([^/]+)/values/(.+)$', path)
@@ -116,7 +116,9 @@ class H(http.server.BaseHTTPRequestHandler):
                 else: out = f['content']
                 self.send_response(200); self.send_header('Content-Type', 'text/plain'); self.send_header('Content-Length', str(len(out))); self.end_headers(); self.wfile.write(out); return
             if query.get('alt', [''])[0] == 'media':
-                self.send_response(200); self.send_header('Content-Type', f['mime']); self.send_header('Content-Length', str(len(f['content']))); self.end_headers(); self.wfile.write(f['content']); return
+                data = f['content']; code = 200; rng = re.match(r'^bytes=(\d+)-(\d+)$', self.headers.get('Range', ''))
+                if rng: data = data[int(rng.group(1)):int(rng.group(2)) + 1]; code = 206
+                self.send_response(code); self.send_header('Content-Type', f['mime']); self.send_header('Content-Length', str(len(data))); self.end_headers(); self.wfile.write(data); return
             d = meta(m.group(1), f); return self._send(200, {k: v for k, v in d.items() if v is not None})
         return self._send(404, {'error': {'code': 404, 'message': 'File not found'}})
     def _other(self, method):

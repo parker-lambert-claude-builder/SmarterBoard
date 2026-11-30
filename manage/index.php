@@ -414,7 +414,7 @@ mb_page_start($pad ? 'Manage access · ' . $pad['name'] : 'Manage access', 'mana
 <?php if (!$dv['available']): ?>
     <p>Agents on this pad can't use Google Drive yet. <?= mb_e((string) $dv['why']) ?><?= str_contains((string) $dv['why'], 'Storage page') || str_contains((string) $dv['why'], 'Plus') ? ' <a href="' . mb_e($base) . 'storage/">Open Storage</a>' : '' ?></p>
 <?php else: ?>
-    <p>Let agents on this pad save and read files in a folder for this pad in <em>your</em> Google Drive. They can reach only that folder, never anything else in your Drive, and everything they do here is recorded below.</p>
+    <p>Let agents on this pad save and read files in a folder for this pad in <em>your</em> Google Drive. They can reach only that folder, never anything else in your Drive. Each time they use it is recorded below.</p>
     <form method="post" action="<?= mb_e($manageUrl) ?>" class="drive-form">
       <input type="hidden" name="csrf" value="<?= mb_e(mb_csrf_token()) ?>"><input type="hidden" name="act" value="drive_save">
       <label class="check"><input type="checkbox" name="drive_on" value="1"<?= $dv['enabled'] ? ' checked' : '' ?>> Turn on Google Drive for this pad</label>

@@ -57,7 +57,7 @@ $GLOBALS['mb_http'] = function ($m, $u, $h, $b) use (&$D) {
     $ok = fn ($j, $s = 200) => ['status' => $s, 'body' => is_string($j) ? $j : json_encode($j), 'error' => ''];
     if (str_contains($u, 'oauth2') || str_contains($u, '/token')) { return $ok(['access_token' => 'ya29.drive-1', 'expires_in' => 3599]); }
     if (!str_contains(implode(' ', $h), 'Bearer ya29.drive-')) { return $ok('{}', 401); }
-    $meta = function ($id) use (&$D) { return ['id' => $id, 'name' => $D['files'][$id]['name'], 'mimeType' => $D['files'][$id]['mime'], 'size' => (string) strlen($D['files'][$id]['content']), 'modifiedTime' => '2026-11-29T10:00:00.000Z', 'webViewLink' => 'https://drive.google.com/file/d/' . $id . '/view', 'parents' => $D['files'][$id]['parents'], 'trashed' => $D['files'][$id]['trashed']]; };
+    $meta = function ($id) use (&$D) { return ['id' => $id, 'name' => $D['files'][$id]['name'], 'mimeType' => $D['files'][$id]['mime'], 'size' => (string) strlen($D['files'][$id]['content']), 'sha256Checksum' => hash('sha256', $D['files'][$id]['content']), 'md5Checksum' => md5($D['files'][$id]['content']), 'modifiedTime' => '2026-11-29T10:00:00.000Z', 'webViewLink' => 'https://drive.google.com/file/d/' . $id . '/view', 'parents' => $D['files'][$id]['parents'], 'trashed' => $D['files'][$id]['trashed']]; };
     $path = (string) parse_url($u, PHP_URL_PATH); parse_str((string) parse_url($u, PHP_URL_QUERY), $q);
     if (str_contains($path, '/spreadsheets/')) {
         if ($D['sheets_off']) { return $ok(['error' => ['errors' => [['reason' => 'SERVICE_DISABLED']]]], 403); }
@@ -90,7 +90,10 @@ $GLOBALS['mb_http'] = function ($m, $u, $h, $b) use (&$D) {
     if ($m === 'GET' && preg_match('~^([^/]+)(/export)?$~', $rest, $x) && isset($D['files'][$x[1]])) {
         $f = $D['files'][$x[1]]; if ($f['trashed']) { return $ok('{}', 404); }
         if (!empty($x[2])) { return ['status' => 200, 'body' => str_ends_with($f['mime'], 'spreadsheet') ? implode("\n", array_map(fn ($r) => implode(',', $r), $f['rows'] ?? [])) : $f['content'], 'error' => '']; }
-        if (($q['alt'] ?? '') === 'media') { return ['status' => 200, 'body' => $f['content'], 'error' => '']; }
+        if (($q['alt'] ?? '') === 'media') {
+            foreach ($h as $hh) { if (preg_match('~^Range: bytes=(\d+)-(\d+)$~', $hh, $rm)) { return ['status' => 206, 'body' => substr($f['content'], (int) $rm[1], (int) $rm[2] - (int) $rm[1] + 1), 'error' => '']; } }
+            return ['status' => 200, 'body' => $f['content'], 'error' => ''];
+        }
         return $ok($meta($x[1]));
     }
     return $ok('{}', 404);
@@ -169,6 +172,23 @@ $D['files']['file-doc'] = ['name' => 'Plan', 'mime' => 'application/vnd.google-a
 check('a Google Doc is read as plain text', mb_drive_read($pdo, $pad, $po, 'file-doc')['text'] === 'The plan text');
 $D['files']['file-big'] = ['name' => 'big.txt', 'mime' => 'text/plain', 'parents' => [$pf], 'content' => str_repeat('a', MB_DRIVE_READ_MAX + 10), 'trashed' => false];
 check('a text file over a megabyte is refused with its size and where to open it', str_contains($denied(fn () => mb_drive_read($pdo, $pad, $po, 'file-big')), 'Open it in Drive'));
+
+// ---- bytes, in chunks, with a checksum
+$bin = random_bytes(1300); $pdf = mb_drive_create($pdo, $pad, $po, 'book.pdf', base64_encode($bin), true, 'application/pdf', 'error');
+$c1 = mb_drive_read_bytes($pdo, $pad, $pi, $pdf['id'], 0, 500);
+check('a binary file is read in a bounded chunk, as base64, with its size, the next offset and the SHA-256 of the whole file', base64_decode($c1['base64']) === substr($bin, 0, 500) && $c1['offset'] === 0 && $c1['length'] === 500 && $c1['next_offset'] === 500 && $c1['size'] === 1300 && $c1['sha256'] === hash('sha256', $bin) && $c1['md5'] === md5($bin), json_encode(array_diff_key($c1, ['base64' => 1])));
+$c2 = mb_drive_read_bytes($pdo, $pad, $pi, $pdf['id'], 500, 500); $c3 = mb_drive_read_bytes($pdo, $pad, $pi, $pdf['id'], $c2['next_offset'], null);
+check('following next_offset reaches the end, where next_offset is null, and the pieces put together are the original, byte for byte, matching the hash', $c2['next_offset'] === 1000 && $c3['next_offset'] === null && $c3['length'] === 300 && hash('sha256', base64_decode($c1['base64']) . base64_decode($c2['base64']) . base64_decode($c3['base64'])) === $c1['sha256']);
+check('a chunk is capped at 512 KB however much is asked for', ($big = mb_drive_create($pdo, $pad, $po, 'big.bin', base64_encode(str_repeat('x', 700000)), true, null, 'error')) && ($bc = mb_drive_read_bytes($pdo, $pad, $pi, $big['id'], 0, 9999999)) && $bc['length'] === MB_DRIVE_CHUNK && $bc['next_offset'] === MB_DRIVE_CHUNK);
+check('an offset outside the file is refused, saying where to start', str_contains($denied(fn () => mb_drive_read_bytes($pdo, $pad, $pi, $pdf['id'], 5000, null)), 'outside the file') && str_contains($denied(fn () => mb_drive_read_bytes($pdo, $pad, $pi, $pdf['id'], -1, null)), 'outside the file') && str_contains($denied(fn () => mb_drive_read_bytes($pdo, $pad, $pi, $pdf['id'], 1300, null)), 'outside the file'));
+$D['files']['file-huge'] = ['name' => 'huge.bin', 'mime' => 'application/octet-stream', 'parents' => [$pf], 'content' => str_repeat('a', MB_DRIVE_BYTES_MAX + 1), 'trashed' => false];
+check('a file over 10 MB is refused with where to open it, and a Google Doc has no bytes', str_contains($denied(fn () => mb_drive_read_bytes($pdo, $pad, $pi, 'file-huge', 0, null)), 'reads files up to 10,485,760 bytes') && str_contains($denied(fn () => mb_drive_read_bytes($pdo, $pad, $pi, 'file-doc', 0, null)), 'Google Doc has no bytes'));
+check('the same boundaries apply: another pad\'s file, a trashed one, a bad id, and an agent with no access', str_contains($denied(fn () => mb_drive_read_bytes($pdo, $pad, $po, 'file-secret', 0, null)), 'isn\'t in this pad\'s folder') && str_contains($denied(fn () => mb_drive_read_bytes($pdo, $pad, $po, "x' or '1'='1", 0, null)), 'isn\'t a file id') && str_contains($denied(fn () => mb_drive_read_bytes($pdo, $pad, $P($xbot), $pdf['id'], 0, null)), 'don\'t have access'));
+check('reading text as text still says how to get a binary file\'s bytes', str_contains(mb_drive_read($pdo, $pad, $pi, $pdf['id'])['note'], 'as "base64"'));
+check('reading bytes is recorded, with the range and never the contents', $cnt("SELECT COUNT(*) FROM drive_log WHERE action = 'read' AND file_name = 'book.pdf' AND ok = 1 AND detail = 'bytes 0-500'") === 1 && $cnt("SELECT COUNT(*) FROM drive_log WHERE detail LIKE '%" . substr(base64_encode($bin), 0, 12) . "%'") === 0);
+check('an empty file can be created', ($em = mb_drive_create($pdo, $pad, $po, 'empty.txt', '', false, null, 'error')) && $em['created'] === true && $D['files'][$em['id']]['content'] === '');
+for ($i = 0; $i < 260; $i++) { $D['files']['bulk-' . $i] = ['name' => "bulk $i.txt", 'mime' => 'text/plain', 'parents' => [$pf], 'content' => 'x', 'trashed' => false]; }
+check('listing returns the whole folder, up to the 500-file limit, not only the first 200', count(mb_drive_list($pdo, $pad, $po)) > 260);
 
 // ---- limits and validation, before anything is sent
 $sent = count($D['log']);
